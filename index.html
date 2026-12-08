@@ -347,7 +347,8 @@ const setReadBtn=()=>{const b=stage.querySelector('[data-a=readall]');if(b){b.in
 if(syn&&syn.addEventListener)syn.addEventListener("voiceschanged",()=>{});
 const IOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
 const utt=t=>{const u=new SpeechSynthesisUtterance(t);u.lang="en-GB";if(!IOS){const vs=syn.getVoices();const v=vs.find(v=>v.lang==="en-GB"&&v.localService!==false)||vs.find(v=>/^en/.test(v.lang)&&v.localService!==false);if(v)u.voice=v}u.rate=rate();return u};
-const stopSpeech=()=>{tok++;reading=false;try{if(syn&&(syn.speaking||syn.pending))syn.cancel()}catch(e){}setReadBtn()};
+let AUD={};const player=new Audio();player.preload="none";
+const stopSpeech=()=>{tok++;reading=false;try{player.pause()}catch(e){}try{if(syn&&(syn.speaking||syn.pending))syn.cancel()}catch(e){}setReadBtn()};
 let hintT=null;
 const hint=m=>{const el=document.getElementById("toast");if(!el)return;el.textContent=m;el.hidden=false;clearTimeout(hintT);hintT=setTimeout(()=>{el.hidden=true},7000)};
 const watch=u=>{let ok=false;u.addEventListener("start",()=>{ok=true});setTimeout(()=>{if(!ok&&!(syn.speaking&&!syn.paused))hint("音が出ないときは、スマホの消音（マナーモード）を解除して、音量を上げてみてください。")},2500)};
@@ -364,7 +365,18 @@ const readQueue=(parts,i,my)=>{
 };
 const readAloud=t=>{try{if(!syn){hint("このブラウザは読み上げに対応していません。SafariやChromeで開いてください。");return}stopSpeech();const parts=(t.match(/[^.!?]+[.!?]+['’"]?\s*/g)||[t]).map(x=>x.trim()).filter(Boolean);reading=true;setReadBtn();readQueue(parts,0,tok)}catch(e){reading=false;setReadBtn()}};
 const say=t=>web(t);
-const sayP=p=>say(p.en.replace(/ \(.*\)$/,"")+". "+plain(p.x));
+const playFile=(key,isRead,fallback)=>{
+  const f=AUD[key];if(!f)return false;
+  stopSpeech();const my=tok;
+  player.src="audio/"+f;player.playbackRate=rate();try{player.preservesPitch=true}catch(e){}
+  if(isRead){reading=true;setReadBtn()}
+  player.onended=()=>{if(my===tok&&isRead){reading=false;setReadBtn()}};
+  player.onerror=()=>{if(my===tok){reading=false;setReadBtn();fallback()}};
+  const pr=player.play();if(pr&&pr.catch)pr.catch(()=>{if(my===tok){reading=false;setReadBtn();fallback()}});
+  return true;
+};
+const sayP=p=>{const t=p.en.replace(/ \(.*\)$/,"")+". "+plain(p.x);if(!playFile("ph-"+p.id,false,()=>say(t)))say(t)};
+fetch("audio/manifest.json",{cache:"no-store"}).then(r=>r.json()).then(m=>{if(m&&typeof m==="object")for(const[k,v]of Object.entries(m))if(/^[\w-]+\.m4a$/.test(v))AUD[k]=v}).catch(()=>{});
 
 const inCat=(p,c)=>c==="all"||(c==="daily"?isD(p.a):p.a===c);
 const pool=()=>{const p=PH.filter(x=>inCat(x,st.cat));return p.length>=4?p:PH};
@@ -446,8 +458,8 @@ function act(a,k){
   const w=st.mode==="card"?deck[i]:q&&q.w;
   if(a==="flip"){flipped=!flipped;stage.querySelector(".card").classList.toggle("flip",flipped);return}
   if(a==="say"){if(w)sayP(w);return}
-  if(a==="readall"){if(reading){stopSpeech();return}const x=artOf(st.art);readAloud(x.t+". "+x.en.map(plain).join(" "));return}
-  if(a==="rate"){st.rate=k;for(const b of stage.querySelectorAll("[data-a=rate]"))b.setAttribute("aria-pressed",+b.dataset.r===k);save();return}
+  if(a==="readall"){if(reading){stopSpeech();return}const x=artOf(st.art);const t=x.t+". "+x.en.map(plain).join(" ");if(!playFile("art-"+x.id,true,()=>readAloud(t)))readAloud(t);return}
+  if(a==="rate"){st.rate=k;try{player.playbackRate=k}catch(e){}for(const b of stage.querySelectorAll("[data-a=rate]"))b.setAttribute("aria-pressed",+b.dataset.r===k);save();return}
   if(reading&&(a==="art"||a==="done"||a==="aprev"))stopSpeech();
   if(a==="sayp"){if(sel)sayP(byId(sel));return}
   if(a==="ph"){sel=sel===k?null:k}
