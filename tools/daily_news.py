@@ -209,6 +209,7 @@ Write ONE short news article in plain, natural English about the story below.
 - Write the article so these phrases fit naturally; it should still read like real news.
 - Avoid phrases listed under "Recently used phrases".
 - Plain text only: no markup, no brackets.
+- Write numbers and years as digits (e.g. 2028, 27-year-old).
 
 Return JSON only, with this shape:
 {
