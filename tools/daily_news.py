@@ -40,7 +40,7 @@ def get(url, timeout=30):
 
 def gemini(prompt, temperature=0.8):
     key = os.environ['GEMINI_API_KEY']
-    models = os.environ.get('GEMINI_MODEL') or 'gemini-flash-latest,gemini-flash-lite-latest'
+    models = os.environ.get('GEMINI_MODEL') or 'gemini-flash-latest,gemini-2.5-flash,gemini-flash-lite-latest'
     body = json.dumps({
         'contents': [{'parts': [{'text': prompt}]}],
         'generationConfig': {'responseMimeType': 'application/json', 'temperature': temperature},
@@ -50,10 +50,10 @@ def gemini(prompt, temperature=0.8):
         url = f'https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent'
         req = urllib.request.Request(url, data=body, method='POST', headers={
             'Content-Type': 'application/json', 'User-Agent': UA, 'x-goog-api-key': key})
-        for wait in (0, 30, 60, 120):
+        for wait in (0, 20, 40):
             time.sleep(wait)
             try:
-                with urllib.request.urlopen(req, timeout=180) as r:
+                with urllib.request.urlopen(req, timeout=120) as r:
                     res = json.loads(r.read().decode('utf-8'))
                 out = json.loads(res['candidates'][0]['content']['parts'][0]['text'])
                 print(f'[info] {m} で生成', file=sys.stderr)
