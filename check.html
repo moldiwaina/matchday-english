@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>音声チェック</title>
+<style>
+body{margin:0;padding:16px;font:16px/1.6 system-ui,sans-serif;background:#fff;color:#0d1a13}
+h1{font-size:24px;margin:0 0 8px}
+button{font:inherit;min-height:48px;padding:8px 16px;border-radius:10px;border:1px solid #cfd9d2;background:#f2f6f3;margin:4px 0;width:100%;text-align:left}
+#log{white-space:pre-wrap;background:#0d1a13;color:#d9f7e3;border-radius:10px;padding:12px;font:13px/1.5 ui-monospace,monospace;min-height:120px}
+p{margin:6px 0}
+</style>
+</head>
+<body>
+<h1>音声チェック</h1>
+<p>上から順にボタンを押して、音が出たかどうかと、下の黒い枠の文字をスクリーンショットで送ってください。</p>
+<div id="btns"></div>
+<pre id="log"></pre>
+<script>
+{
+const L=document.getElementById("log");
+const log=m=>{L.textContent+=m+"\n"};
+const syn=window.speechSynthesis;
+log("版: check-1");
+log("端末: "+navigator.userAgent);
+log("speechSynthesis: "+(syn?"あり":"なし"));
+const T="Hello. This is a sound check.";
+const speak=(label,setup)=>{
+  if(!syn){log("読み上げ機能なし");return}
+  const u=new SpeechSynthesisUtterance(T);
+  setup(u);
+  u.onstart=()=>log(label+": start（読み上げ開始）");
+  u.onend=()=>log(label+": end（終了）");
+  u.onerror=e=>log(label+": error "+(e.error||""));
+  log(label+": speak() 呼び出し speaking="+syn.speaking+" pending="+syn.pending+" paused="+syn.paused);
+  syn.speak(u);
+  setTimeout(()=>log(label+": 1秒後 speaking="+syn.speaking+" pending="+syn.pending),1000);
+};
+const btns=document.getElementById("btns");
+const add=(t,f)=>{const b=document.createElement("button");b.textContent=t;b.addEventListener("click",f);btns.appendChild(b)};
+add("1. 何も指定せずに読む",()=>speak("1",u=>{}));
+add("2. 英語（イギリス）を指定して読む",()=>speak("2",u=>{u.lang="en-GB"}));
+add("3. 英語（アメリカ）を指定して読む",()=>speak("3",u=>{u.lang="en-US"}));
+add("4. 英語の声を1つ選んで読む",()=>{const vs=syn?syn.getVoices():[];const v=vs.find(v=>/^en/.test(v.lang));log("4: 選んだ声 "+(v?v.name+" "+v.lang:"なし"));speak("4",u=>{if(v){u.voice=v;u.lang=v.lang}})});
+add("5. 声の一覧を表示",()=>{const vs=syn?syn.getVoices():[];log("声の数: "+vs.length);vs.filter(v=>/^en/.test(v.lang)).slice(0,15).forEach(v=>log(" - "+v.name+" / "+v.lang+(v.localService?"":" (online)")))});
+add("6. 普通の音（ピッ）を鳴らす",()=>{try{const C=window.AudioContext||window.webkitAudioContext;const c=new C();const o=c.createOscillator();o.frequency.value=880;o.connect(c.destination);o.start();o.stop(c.currentTime+.3);log("6: ピッを鳴らしました state="+c.state)}catch(e){log("6: error "+e.message)}});
+}
+</script>
+</body>
+</html>
