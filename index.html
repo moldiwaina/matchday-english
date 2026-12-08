@@ -107,6 +107,8 @@ mark{background:color-mix(in srgb,var(--yel) 55%,transparent);color:inherit;padd
 .tools{display:flex;flex-wrap:wrap;gap:8px}
 .tools button{display:flex;align-items:center;gap:8px;border:1px solid #cfd9d2;background:#fff;color:var(--cink);border-radius:999px;padding:6px 16px;min-height:44px;font-size:14px;font-weight:700}
 .tools button[aria-pressed=true]{background:var(--cink);color:#fff;border-color:var(--cink)}
+.rate{display:flex;flex-wrap:wrap;align-items:center;gap:4px;font-size:14px;color:#4c5c53}
+.tools .rate button{padding:6px 12px;font-weight:600;font-variant-numeric:tabular-nums}
 .body{display:grid;gap:12px;border-top:3px double #cfd9d2;padding-top:14px}
 .pe{font:400 19px/1.7 "Source Serif 4",Georgia,serif;margin:0}
 .pj{margin:-4px 0 0;font-size:15px;color:#4c5c53;border-left:3px solid #cfd9d2;padding-left:10px}
@@ -311,7 +313,7 @@ const touch=()=>{const t=day();if(st.days[st.days.length-1]!==t){st.days.push(t)
 const streak=()=>{const set=new Set(st.days);const d=new Date();if(!set.has(day(d)))d.setDate(d.getDate()-1);let n=0;while(set.has(day(d))){n++;d.setDate(d.getDate()-1)}return n};
 
 let ref=null,synced=false,lastGet=0,writing=false,pending=false,saveT=null,lastSig="",lastSent=0;
-const pack=()=>({known:Object.keys(st.known).filter(k=>P[k]||isN(k)),miss:Object.entries(st.miss).filter(e=>e[1]>0&&(P[e[0]]||isN(e[0]))),read:Object.keys(st.read).filter(k=>artOf(k)||isD(k)),days:st.days,today:st.today,qt:st.qt});
+const pack=()=>({known:Object.keys(st.known).filter(k=>P[k]||isN(k)),miss:Object.entries(st.miss).filter(e=>e[1]>0&&(P[e[0]]||isN(e[0]))),read:Object.keys(st.read).filter(k=>artOf(k)||isD(k)),days:st.days,today:st.today,qt:st.qt,rate:rate()});
 const sig=()=>JSON.stringify(pack());
 const setSync=s=>{const el=document.getElementById("sync");if(el)el.textContent={wait:"記録を読み込み中…",ok:"記録はパソコンとスマホで共有されます。",err:"今は共有できません。記録はこのブラウザに保存しています。",off:"記録はこのブラウザに保存されます。",none:"共有の準備がまだです（設定待ち）。記録はこのブラウザに保存されます。"}[s]};
 const push=async()=>{
@@ -331,10 +333,27 @@ const unpack=d=>{
   st.days=[...new Set([...(d.days||[]),...st.days])].sort().slice(-400);
   if(d.today&&(d.today.d>st.today.d||(d.today.d===st.today.d&&d.today.n>st.today.n)))st.today={d:d.today.d,n:d.today.n};
   if(d.qt==="fill"||d.qt==="mean")st.qt=d.qt;
+  if(RATES.includes(d.rate))st.rate=d.rate;
 };
 
 const syn=window.speechSynthesis||null;
-const web=t=>{try{if(!syn)return;syn.cancel();const u=new SpeechSynthesisUtterance(t);u.lang="en-GB";const vs=syn.getVoices();const v=vs.find(v=>v.lang==="en-GB")||vs.find(v=>/^en/.test(v.lang));if(v)u.voice=v;u.rate=.9;syn.speak(u)}catch(e){}};
+const RATES=[0.7,0.9,1,1.2];
+const STOP='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>';
+let reading=false,tok=0;
+const rate=()=>RATES.includes(st.rate)?st.rate:0.9;
+const setReadBtn=()=>{const b=stage.querySelector('[data-a=readall]');if(b){b.innerHTML=reading?STOP+"止める":SPK+"記事を聞く";b.setAttribute("aria-pressed",reading)}};
+const utt=t=>{const u=new SpeechSynthesisUtterance(t);u.lang="en-GB";const vs=syn.getVoices();const v=vs.find(v=>v.lang==="en-GB")||vs.find(v=>/^en/.test(v.lang));if(v)u.voice=v;u.rate=rate();return u};
+const stopSpeech=()=>{tok++;reading=false;try{if(syn)syn.cancel()}catch(e){}setReadBtn()};
+const web=t=>{try{if(!syn)return;stopSpeech();syn.speak(utt(t))}catch(e){}};
+const readQueue=(parts,i,my)=>{
+  if(my!==tok)return;
+  if(i>=parts.length){reading=false;setReadBtn();return}
+  const u=utt(parts[i]);
+  u.onend=()=>readQueue(parts,i+1,my);
+  u.onerror=()=>{if(my===tok){reading=false;setReadBtn()}};
+  syn.speak(u);
+};
+const readAloud=t=>{try{if(!syn)return;stopSpeech();const parts=(t.match(/[^.!?]+[.!?]+['’"]?\s*/g)||[t]).map(x=>x.trim()).filter(Boolean);reading=true;setReadBtn();readQueue(parts,0,tok)}catch(e){reading=false;setReadBtn()}};
 const say=t=>web(t);
 const sayP=p=>say(p.en.replace(/ \(.*\)$/,"")+". "+plain(p.x));
 
@@ -362,7 +381,7 @@ function readView(){
   stage.innerHTML=`<div class="strip" id="strip">${A.map((x,n)=>`<button class="${x.id===a.id?"on":""}" data-a="art" data-k="${x.id}" aria-current="${x.id===a.id}"><small>${x.date?md(x)+" ":(n+1)+". "}${esc(x.tag)}${x.date===day()?"　NEW":""}${st.read[x.id]?"　読んだ":""}</small><b>${esc(x.t)}</b></button>`).join("")}</div>
   <article class="sheet"><div class="phead"><span class="tag">${esc(a.tag)}</span><span>${a.date?esc(md(a))+" のニュース":"記事 "+(k+1)+" / "+A.length}</span>${st.read[a.id]?'<span class="ok">読んだ</span>':""}</div>
   <h2 class="hl">${esc(a.t)}</h2>${showJa?`<p class="tj">${esc(a.tj)}</p>`:""}
-  <div class="tools"><button data-a="readall">${SPK}記事を聞く</button><button data-a="ja" aria-pressed="${showJa}">和訳を表示</button></div>
+  <div class="tools"><button data-a="readall" aria-pressed="${reading}">${reading?STOP+"止める":SPK+"記事を聞く"}</button><button data-a="ja" aria-pressed="${showJa}">和訳を表示</button><span class="rate" role="group" aria-label="読み上げの速さ">速さ ${RATES.map(r=>`<button data-a="rate" data-r="${r}" aria-pressed="${rate()===r}">${r}倍</button>`).join("")}</span></div>
   <div class="body">${a.en.map((s,n)=>`<p class="pe">${rich(s)}</p>${showJa?`<p class="pj">${esc(a.ja[n])}</p>`:""}`).join("")}</div>
   <p class="tip">黄色の表現をタップすると、意味と日常での使い方が出ます。</p>${det}${a.src?`<p class="tip">元になったニュース：<a href="${esc(a.src.url)}" target="_blank" rel="noopener">${esc(a.src.name)}</a>（学習用にやさしく書き直しています）</p>`:""}
   <div class="fbr"><button class="nx lt" data-a="aprev">‹ 前の記事</button><button class="nx" data-a="done">${st.read[a.id]?"次の記事 ›":"読み終えた ›"}</button></div></article>`;
@@ -418,7 +437,9 @@ function act(a,k){
   const w=st.mode==="card"?deck[i]:q&&q.w;
   if(a==="flip"){flipped=!flipped;stage.querySelector(".card").classList.toggle("flip",flipped);return}
   if(a==="say"){if(w)sayP(w);return}
-  if(a==="readall"){const x=artOf(st.art);say(x.t+". "+x.en.map(plain).join(" "));return}
+  if(a==="readall"){if(reading){stopSpeech();return}const x=artOf(st.art);readAloud(x.t+". "+x.en.map(plain).join(" "));return}
+  if(a==="rate"){st.rate=k;for(const b of stage.querySelectorAll("[data-a=rate]"))b.setAttribute("aria-pressed",+b.dataset.r===k);save();return}
+  if(reading&&(a==="art"||a==="done"||a==="aprev"))stopSpeech();
   if(a==="sayp"){if(sel)sayP(byId(sel));return}
   if(a==="ph"){sel=sel===k?null:k}
   else if(a==="art"){st.art=k;sel=null}
@@ -435,8 +456,8 @@ function act(a,k){
   if(a==="done"||a==="aprev"||a==="art"){const s=stage.querySelector(".sheet");if(s&&s.getBoundingClientRect().top<0)s.scrollIntoView({block:"start"})}
   if(a==="nextq"||a==="next"||a==="prev"||a==="yes"||a==="no"){const f=stage.querySelector(".opt,.card");if(f)f.focus({preventScroll:true})}
 }
-stage.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const a=b.dataset.a;if(a==="opt")act(a,+b.dataset.k);else if(a==="qt")act(a,b.dataset.d);else if(a==="ph")act(a,b.dataset.p);else if(a==="art")act(a,b.dataset.k);else if(a)act(a)});
-document.querySelector(".tabs").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;st.mode=b.dataset.mode;q=null;flipped=false;render()});
+stage.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const a=b.dataset.a;if(a==="opt")act(a,+b.dataset.k);else if(a==="qt")act(a,b.dataset.d);else if(a==="ph")act(a,b.dataset.p);else if(a==="art")act(a,b.dataset.k);else if(a==="rate")act(a,+b.dataset.r);else if(a)act(a)});
+document.querySelector(".tabs").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;if(reading)stopSpeech();st.mode=b.dataset.mode;q=null;flipped=false;render()});
 $("#cats").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;st.cat=b.dataset.c;deck=[];q=null;run=0;render()});
 $("#words").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const w=byId(b.dataset.id);if(!w)return;if(b.dataset.a==="sayw")sayP(w);else{if(st.known[w.id])delete st.known[w.id];else{st.known[w.id]=true;touch()}deck=deck.length?deck:[];render()}});
 $("#q").addEventListener("input",list);
