@@ -1,7 +1,9 @@
 """その日のサッカーニュースから、やさしい英語の記事を1本作って news.json に足す。
 
 GitHub Actions で毎朝動かす（.github/workflows/daily-news.yml）。手元でも動く:
-  GEMINI_API_KEY=... python3 -X utf8 tools/daily_news.py [--dry-run]
+  GEMINI_API_KEY=... python3 -X utf8 tools/daily_news.py [--dry-run | --force]
+  --dry-run … 作って表示するだけ（保存しない）
+  --force   … 今日の記事がもうあっても作り直して置き換える
 
 流れ:
   1. BBC Sport（サッカー）のRSSから最近の話題を集める
@@ -181,14 +183,15 @@ Return JSON only, with this shape:
 
 def main():
     dry = '--dry-run' in sys.argv
+    force = '--force' in sys.argv
     today = dt.datetime.now(JST).date().isoformat()
     news = load_news()
-    if any(n.get('date') == today for n in news) and not dry:
+    if any(n.get('date') == today for n in news) and not (dry or force):
         print(f'{today} の記事はもうあります')
         return 0
 
     recent = news[:14]
-    used_urls = {(n.get('src') or {}).get('url') for n in news}
+    used_urls = {((n.get('src') or {}).get('url') or '').split('?')[0] for n in news if n.get('date') != today}
     cands = [c for c in candidates() if c['url'] not in used_urls]
     if not cands:
         print('[error] 新しい話題が見つからない', file=sys.stderr)
@@ -232,8 +235,8 @@ def main():
            'en': [s.strip() for s in d['en']], 'ja': [s.strip() for s in d['ja']],
            'ph': [{f: p[f].strip() for f in ('k', 'en', 'ja', 'x', 'xj')} for p in d['ph']],
            'src': {'name': c['src'], 'url': c['url']}}
+    print(json.dumps(art, ensure_ascii=False, indent=1))
     if dry:
-        print(json.dumps(art, ensure_ascii=False, indent=1))
         return 0
     news = [n for n in news if n.get('date') != today]
     news.insert(0, art)

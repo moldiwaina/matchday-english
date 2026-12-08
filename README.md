@@ -5,7 +5,7 @@
 - `index.html` … アプリ本体（GitHub Pages で公開）
 - `news.json` … 毎朝追加されるニュース記事（GitHub Actions `daily-news` が 6:30 に Gemini で作って追記）
 - `tools/daily_news.py` … BBC Sport のRSSから話題を選び、Gemini で記事と表現6つを作る（要 `GEMINI_API_KEY` シークレット）
-- `tools/make_audio.py` … 記事と表現の音声（`audio/`）を Mac の say で作る
+- `tools/make_audio.py` … 記事と表現の音声（`audio/`）を作る（Mac の say、または GitHub Actions では無料の Piper）
 - `gas/Code.gs` … 記録をパソコンとスマホで共有するための Google Apps Script
 
 ## news.json の1件の形

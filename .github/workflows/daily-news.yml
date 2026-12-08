@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: "試しに作るだけ（保存しない）"
+        description: "試しに作るだけ（今日の記事を作り直して確かめる。公開しない）"
         type: boolean
         default: true
 
@@ -19,29 +19,45 @@ concurrency:
 
 jobs:
   news:
-    # 音声づくりに Mac の say コマンドを使う（公開リポジトリは無料）
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: 声の部品を用意する
+        run: pip install piper-tts
+
+      - uses: actions/cache@v4
+        with:
+          path: .voices
+          key: piper-en_GB-alan-medium
 
       - name: 記事を作る
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           if [ "${{ inputs.dry_run }}" = "true" ]; then
-            python3 -X utf8 tools/daily_news.py --dry-run
+            python -X utf8 tools/daily_news.py --force
           else
-            python3 -X utf8 tools/daily_news.py
+            python -X utf8 tools/daily_news.py
           fi
 
       - name: 音声を作る
-        if: ${{ inputs.dry_run != true }}
-        run: python3 -X utf8 tools/make_audio.py
+        env:
+          TTS: piper
+        run: python -X utf8 tools/make_audio.py
 
       - name: 公開する
-        if: ${{ inputs.dry_run != true }}
         run: |
+          git status --short
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            echo "試しの実行なので公開しません"
+            exit 0
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add news.json audio
