@@ -29,7 +29,9 @@ jobs:
           python-version: "3.12"
 
       - name: 声の部品を用意する
-        run: pip install piper-tts
+        run: |
+          pip install piper-tts
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
 
       - uses: actions/cache@v4
         with:

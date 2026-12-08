@@ -18,6 +18,8 @@ import json
 import os
 import re
 import sys
+import time
+import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 
@@ -48,15 +50,23 @@ def gemini(prompt, temperature=0.8):
         url = f'https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent'
         req = urllib.request.Request(url, data=body, method='POST', headers={
             'Content-Type': 'application/json', 'User-Agent': UA, 'x-goog-api-key': key})
-        try:
-            with urllib.request.urlopen(req, timeout=180) as r:
-                res = json.loads(r.read().decode('utf-8'))
-            out = json.loads(res['candidates'][0]['content']['parts'][0]['text'])
-            print(f'[info] {m} で生成', file=sys.stderr)
-            return out
-        except Exception as e:  # noqa: BLE001
-            last = e
-            print(f'[warn] {m} 失敗: {e}', file=sys.stderr)
+        for wait in (0, 30, 60, 120):
+            time.sleep(wait)
+            try:
+                with urllib.request.urlopen(req, timeout=180) as r:
+                    res = json.loads(r.read().decode('utf-8'))
+                out = json.loads(res['candidates'][0]['content']['parts'][0]['text'])
+                print(f'[info] {m} で生成', file=sys.stderr)
+                return out
+            except urllib.error.HTTPError as e:
+                last = e
+                print(f'[warn] {m} 失敗: {e}', file=sys.stderr)
+                if e.code not in (429, 500, 503):
+                    break
+            except Exception as e:  # noqa: BLE001
+                last = e
+                print(f'[warn] {m} 失敗: {e}', file=sys.stderr)
+                break
     raise RuntimeError(f'Gemini がすべて失敗: {last}')
 
 
@@ -140,8 +150,12 @@ def check(d):
                 errs.append(f'表現 {k} の {f} がない')
         if txt.count('{' + k + '|') != 1:
             errs.append(f'本文に {{{k}|...}} がちょうど1回ない')
-        if len(re.findall(r'\{[^{}]+\}', p.get('x', '') or '')) != 1:
-            errs.append(f'表現 {k} の例文 x に {{...}} がちょうど1つない')
+        x = p.get('x', '') or ''
+        if len(re.findall(r'\{[^{}]+\}', x)) != 1 or '|' in x:
+            errs.append(f'表現 {k} の例文 x は表現を {{words}} の形で1回だけ囲む（キーや | は書かない）')
+        pe = p.get('en', '') or ''
+        if len(pe.split()) < 2 or re.search(r'\d', pe):
+            errs.append(f'表現 {k} は2語以上の日常的な言い回しにする（数字や単なる名詞は不可）')
     for m in re.finditer(r'\{(\w+)\|', txt):
         if m.group(1) not in keys:
             errs.append(f'本文の {{{m.group(1)}|...}} に対応する表現がない')
@@ -158,8 +172,12 @@ Write ONE short news article in plain, natural English about the story below.
 - Use only facts from the source text. Do not invent scores, quotes, names or numbers.
 - Write in your own words (do not copy sentences from the source).
 - 90 to 140 words, 2 to 4 short paragraphs.
-- Pick exactly 6 everyday phrases (phrasal verbs, idioms, collocations) that appear in your article
-  and that people also use outside football. Avoid football-only terms (e.g. "clean sheet", "hat-trick").
+- Pick exactly 6 everyday phrases that appear in your article and that people often use at work,
+  with friends and in daily life: phrasal verbs (e.g. "step down", "bounce back"), idioms
+  (e.g. "turn the corner"), or useful verb collocations (e.g. "make a fresh start").
+  Each must be 2+ words and worth memorising. NOT plain nouns or time words ("three months",
+  "club management"), and NOT football-only terms ("clean sheet", "hat-trick").
+- Write the article so these phrases fit naturally; it should still read like real news.
 - Mark each phrase in the article exactly once as {key|words as they appear}, e.g. {hang|hung on}.
   key: short lowercase English word, unique, letters/digits/underscore only.
   Do not use { or } anywhere else.
@@ -174,7 +192,7 @@ Return JSON only, with this shape:
  "ja": ["natural Japanese translation of paragraph 1", ...]   (same number as en, no braces),
  "ph": [
    {"k": "key", "en": "base form, e.g. hang on", "ja": "short Japanese meaning",
-    "x": "an everyday example sentence NOT about football, with the phrase marked once as {phrase}",
+    "x": "an everyday example sentence NOT about football, with the phrase marked once as {words}, e.g. \"I need to {step down} from the committee.\" (no key, no |)",
     "xj": "Japanese translation of x"}
    ... exactly 6 items
  ]
