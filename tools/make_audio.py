@@ -10,7 +10,7 @@ import hashlib, json, os, re, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'audio')
-VOICE = 'Daniel'      # イギリス英語の声
+VOICE = os.environ.get('VOICE', 'Daniel')  # イギリス英語の声
 WPM = '170'           # 標準の速さ（アプリ側で 0.7〜1.2 倍に変える）
 
 
@@ -59,6 +59,12 @@ def texts():
     return items
 
 
+def check_voice():
+    out = subprocess.run(['say', '-v', '?'], capture_output=True, text=True).stdout
+    if not re.search(r'^' + re.escape(VOICE) + r'\s', out, re.M):
+        sys.exit(f'声 {VOICE} がありません。使える声: ' + ', '.join(l.split()[0] for l in out.splitlines() if 'en_' in l))
+
+
 def make(text, dest):
     with tempfile.TemporaryDirectory() as tmp:
         aiff = os.path.join(tmp, 'a.aiff')
@@ -67,6 +73,7 @@ def make(text, dest):
 
 
 def main():
+    check_voice()
     os.makedirs(OUT, exist_ok=True)
     mpath = os.path.join(OUT, 'manifest.json')
     manifest = json.load(open(mpath, encoding='utf-8')) if os.path.exists(mpath) else {}

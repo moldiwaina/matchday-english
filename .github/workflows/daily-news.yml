@@ -1,0 +1,53 @@
+name: daily-news
+
+# 毎朝 6:30（日本時間）にその日の記事と音声を作って公開する
+on:
+  schedule:
+    - cron: "30 21 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "試しに作るだけ（保存しない）"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-news
+
+jobs:
+  news:
+    # 音声づくりに Mac の say コマンドを使う（公開リポジトリは無料）
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: 記事を作る
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            python3 -X utf8 tools/daily_news.py --dry-run
+          else
+            python3 -X utf8 tools/daily_news.py
+          fi
+
+      - name: 音声を作る
+        if: ${{ inputs.dry_run != true }}
+        run: python3 -X utf8 tools/make_audio.py
+
+      - name: 公開する
+        if: ${{ inputs.dry_run != true }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add news.json audio
+          if git diff --cached --quiet; then
+            echo "変更なし"
+            exit 0
+          fi
+          git commit -m "news: $(TZ=Asia/Tokyo date +%F)"
+          git push
