@@ -135,6 +135,7 @@ mark{background:color-mix(in srgb,var(--yel) 55%,transparent);color:inherit;padd
 .sync{margin-top:24px;border:1px solid var(--line);border-radius:14px;padding:16px;background:var(--panel)}
 .sync h3{margin:0;font-size:17px}
 [hidden]{display:none!important}
+.toast{position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(92vw,460px);background:#0d1a13;color:#fff;border-radius:12px;padding:12px 16px;font-size:15px;z-index:10;box-shadow:0 8px 24px rgba(0,0,0,.3)}
 .srow{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .srow input{font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);min-height:44px;width:min(220px,100%)}
 .sb{border:0;border-radius:10px;padding:8px 16px;min-height:44px;background:var(--g1);color:#fff;font-weight:700}
@@ -175,6 +176,7 @@ mark{background:color-mix(in srgb,var(--yel) 55%,transparent);color:inherit;padd
   </svg>
   <div class="stage" id="stage" aria-live="polite"></div>
 </main>
+<div id="toast" class="toast" role="status" hidden></div>
 <section class="band list">
   <div class="lh"><h2>表現一覧 <small id="lcount" class="note"></small></h2><input id="q" type="search" placeholder="検索（英語・日本語）" aria-label="表現を検索"></div>
   <p class="note">英語をタップすると日常の例文を読み上げます。★を付けた表現は「覚えた」に数えられます。日付のない8本は学習用の架空ニュース、日付つきの記事は実際のニュースをもとに毎朝書き直して追加されます。</p>
@@ -342,18 +344,25 @@ const STOP='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width=
 let reading=false,tok=0;
 const rate=()=>RATES.includes(st.rate)?st.rate:0.9;
 const setReadBtn=()=>{const b=stage.querySelector('[data-a=readall]');if(b){b.innerHTML=reading?STOP+"止める":SPK+"記事を聞く";b.setAttribute("aria-pressed",reading)}};
-const utt=t=>{const u=new SpeechSynthesisUtterance(t);u.lang="en-GB";const vs=syn.getVoices();const v=vs.find(v=>v.lang==="en-GB")||vs.find(v=>/^en/.test(v.lang));if(v)u.voice=v;u.rate=rate();return u};
-const stopSpeech=()=>{tok++;reading=false;try{if(syn)syn.cancel()}catch(e){}setReadBtn()};
-const web=t=>{try{if(!syn)return;stopSpeech();syn.speak(utt(t))}catch(e){}};
+if(syn&&syn.addEventListener)syn.addEventListener("voiceschanged",()=>{});
+const IOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+const utt=t=>{const u=new SpeechSynthesisUtterance(t);u.lang="en-GB";if(!IOS){const vs=syn.getVoices();const v=vs.find(v=>v.lang==="en-GB"&&v.localService!==false)||vs.find(v=>/^en/.test(v.lang)&&v.localService!==false);if(v)u.voice=v}u.rate=rate();return u};
+const stopSpeech=()=>{tok++;reading=false;try{if(syn&&(syn.speaking||syn.pending))syn.cancel()}catch(e){}setReadBtn()};
+let hintT=null;
+const hint=m=>{const el=document.getElementById("toast");if(!el)return;el.textContent=m;el.hidden=false;clearTimeout(hintT);hintT=setTimeout(()=>{el.hidden=true},7000)};
+const watch=u=>{let ok=false;u.addEventListener("start",()=>{ok=true});setTimeout(()=>{if(!ok&&!(syn.speaking&&!syn.paused))hint("音が出ないときは、スマホの消音（マナーモード）を解除して、音量を上げてみてください。")},2500)};
+const go=u=>{try{syn.resume()}catch(e){}syn.speak(u)};
+const web=t=>{try{if(!syn){hint("このブラウザは読み上げに対応していません。SafariやChromeで開いてください。");return}stopSpeech();const u=utt(t);watch(u);go(u)}catch(e){}};
 const readQueue=(parts,i,my)=>{
   if(my!==tok)return;
   if(i>=parts.length){reading=false;setReadBtn();return}
   const u=utt(parts[i]);
   u.onend=()=>readQueue(parts,i+1,my);
   u.onerror=()=>{if(my===tok){reading=false;setReadBtn()}};
-  syn.speak(u);
+  if(i===0)watch(u);
+  go(u);
 };
-const readAloud=t=>{try{if(!syn)return;stopSpeech();const parts=(t.match(/[^.!?]+[.!?]+['’"]?\s*/g)||[t]).map(x=>x.trim()).filter(Boolean);reading=true;setReadBtn();readQueue(parts,0,tok)}catch(e){reading=false;setReadBtn()}};
+const readAloud=t=>{try{if(!syn){hint("このブラウザは読み上げに対応していません。SafariやChromeで開いてください。");return}stopSpeech();const parts=(t.match(/[^.!?]+[.!?]+['’"]?\s*/g)||[t]).map(x=>x.trim()).filter(Boolean);reading=true;setReadBtn();readQueue(parts,0,tok)}catch(e){reading=false;setReadBtn()}};
 const say=t=>web(t);
 const sayP=p=>say(p.en.replace(/ \(.*\)$/,"")+". "+plain(p.x));
 
