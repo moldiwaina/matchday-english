@@ -178,12 +178,10 @@ mark{background:color-mix(in srgb,var(--yel) 55%,transparent);color:inherit;padd
   <p class="note">英語をタップすると日常の例文を読み上げます。★を付けた表現は「覚えた」に数えられます。日付のない8本は学習用の架空ニュース、日付つきの記事は実際のニュースをもとに毎朝書き直して追加されます。</p>
   <ul id="words"></ul>
   <div class="sync" id="syncbox">
-    <h3>パソコンとスマホで記録を共有</h3>
+    <h3>記録の共有</h3>
     <p id="sync" class="note">記録はこのブラウザに保存されます。</p>
-    <div id="syncOff" class="srow"><button id="newCode" class="sb">共有を始める（合言葉を作る）</button><span class="or">または</span><input id="codeIn" placeholder="別の端末の合言葉" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="合言葉"><button id="useCode" class="sb">つなぐ</button></div>
-    <div id="syncOn" class="srow" hidden><span>合言葉：<b id="codeShow"></b></span><button id="copyCode" class="sb">コピー</button><button id="offCode" class="sb lt">この端末の共有をやめる</button></div>
   </div>
-  <div class="foot"><span>ほかの端末で同じ合言葉を入れると、同じ記録が出ます。</span><button id="reset">記録をリセット</button></div>
+  <div class="foot"><span>パソコンでもスマホでも、開くだけで同じ記録が出ます。</span><button id="reset">記録をリセット</button></div>
 </section>
 <script>
 {
@@ -481,11 +479,8 @@ const loadNews=async()=>{
   }catch(e){}
 };
 render();
-const CK="matchday-en-code";
-const getCode=()=>{try{return localStorage.getItem(CK)||""}catch(e){return ""}};
-const setCode=c=>{try{c?localStorage.setItem(CK,c):localStorage.removeItem(CK)}catch(e){}};
-const showCode=()=>{const c=getCode();$("#syncOn").hidden=!c;$("#syncOff").hidden=!!c;$("#codeShow").textContent=c};
-const mkCode=()=>{const al="abcdefghjkmnpqrstuvwxyz23456789";const r=new Uint32Array(12);crypto.getRandomValues(r);const t=[...r].map(n=>al[n%al.length]).join("");return t.slice(0,4)+"-"+t.slice(4,8)+"-"+t.slice(8)};
+// 自分専用なので、合言葉は固定（スプレッドシートの行のキー）
+const ME="me-matchday-english";
 const pull=async first=>{
   if(!API||!ref)return;
   try{
@@ -498,15 +493,9 @@ const pull=async first=>{
     if(!was&&(!r.data||sig()!==lastSig))push();
   }catch(e){setSync("err")}
 };
-const connect=c=>{ref=c;synced=false;lastSig="";showCode();pull(true)};
-$("#newCode").addEventListener("click",()=>{if(!API){setSync("none");return}const c=mkCode();setCode(c);connect(c)});
-$("#useCode").addEventListener("click",()=>{const c=$("#codeIn").value.trim().toLowerCase();if(!/^[a-z0-9-]{12,40}$/.test(c)){$("#sync").textContent="合言葉は「xxxx-xxxx-xxxx」の形です。もう一度確かめてください。";return}if(!API){setSync("none");return}setCode(c);$("#codeIn").value="";connect(c)});
-$("#copyCode").addEventListener("click",e=>{const b=e.currentTarget;navigator.clipboard.writeText(getCode()).then(()=>{b.textContent="コピーしました";setTimeout(()=>b.textContent="コピー",1500)}).catch(()=>{})});
-$("#offCode").addEventListener("click",()=>{setCode("");ref=null;synced=false;showCode();setSync("off")});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&ref&&Date.now()-lastGet>5000)pull(false)});
-showCode();
 loadNews();
-if(getCode()){if(API)connect(getCode());else setSync("none")}
+if(API){ref=ME;pull(true)}else setSync("none");
 }
 </script>
 </body>
