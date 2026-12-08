@@ -40,7 +40,7 @@ def get(url, timeout=30):
 
 def gemini(prompt, temperature=0.8):
     key = os.environ['GEMINI_API_KEY']
-    models = os.environ.get('GEMINI_MODEL') or 'gemini-flash-latest,gemini-2.5-flash,gemini-flash-lite-latest'
+    models = os.environ.get('GEMINI_MODEL') or 'gemini-flash-latest,gemini-flash-lite-latest'
     body = json.dumps({
         'contents': [{'parts': [{'text': prompt}]}],
         'generationConfig': {'responseMimeType': 'application/json', 'temperature': temperature},
@@ -120,79 +120,109 @@ def plain(s):
     return re.sub(r'\{(?:\w+\|)?([^}]+)\}', r'\1', s)
 
 
-def check(d):
-    """index.html の toNews と同じ決まり。問題があれば理由を返す。"""
+def find_once(text, words):
+    """words が text に（単語の区切りで）ちょうど1回あれば、その位置を返す。"""
+    if not words or '{' in words or '}' in words:
+        return None
+    ms = list(re.finditer(r'(?<![A-Za-z])' + re.escape(words) + r'(?![A-Za-z])', text))
+    return ms[0] if len(ms) == 1 else None
+
+
+def build(d, date):
+    """Gemini の答え（印なし）から、アプリの形（{キー|表現} の印つき）を作る。
+    使えない表現は外し、4つ未満なら理由を返す。"""
     errs = []
-    for f in ('tag', 't', 'tj'):
-        if not isinstance(d.get(f), str) or not d[f].strip():
-            errs.append(f'{f} がない')
-    en, ja = d.get('en'), d.get('ja')
-    if not (isinstance(en, list) and 2 <= len(en) <= 4 and all(isinstance(x, str) for x in en)):
-        return errs + ['en は2〜4段落の文字列の配列にする']
-    if not (isinstance(ja, list) and len(ja) == len(en)):
+    if not isinstance(d, dict):
+        return None, ['JSON が object でない']
+    S = lambda v: v.strip() if isinstance(v, str) else ''
+    tag, t, tj = S(d.get('tag')), S(d.get('t')), S(d.get('tj'))
+    en = [S(x) for x in d.get('en') or [] if S(x)] if isinstance(d.get('en'), list) else []
+    ja = [S(x) for x in d.get('ja') or []] if isinstance(d.get('ja'), list) else []
+    if not (tag and t and tj):
+        errs.append('tag / t / tj を全部書く')
+    if not 2 <= len(en) <= 4:
+        return None, errs + ['en は2〜4段落にする']
+    if len(ja) != len(en):
         errs.append('ja は en と同じ段落数にする')
-    words = len(plain(' '.join(en)).split())
-    if not 80 <= words <= 160:
-        errs.append(f'本文は90〜140語にする（今は{words}語）')
-    txt = '\n'.join(en)
-    ph = d.get('ph')
-    if not (isinstance(ph, list) and len(ph) == 6):
-        return errs + ['ph（表現）はちょうど6つにする']
-    keys = set()
-    for p in ph:
-        k = p.get('k', '') if isinstance(p, dict) else ''
-        if not re.fullmatch(r'[a-z0-9_]{1,30}', k) or k in keys:
-            errs.append(f'表現のキー "{k}" は英小文字の重ならない語にする')
+    en = [x.replace('{', '').replace('}', '') for x in en]
+    words = len(' '.join(en).split())
+    if not 75 <= words <= 170:
+        errs.append(f'article must be 90-140 words (now {words})')
+    used, ph, bad = set(), [], []
+    for p in d.get('ph') or []:
+        if not isinstance(p, dict):
             continue
-        keys.add(k)
-        for f in ('en', 'ja', 'x', 'xj'):
-            if not isinstance(p.get(f), str) or not p[f].strip():
-                errs.append(f'表現 {k} の {f} がない')
-        if txt.count('{' + k + '|') != 1:
-            errs.append(f'本文に {{{k}|...}} がちょうど1回ない')
-        x = p.get('x', '') or ''
-        if len(re.findall(r'\{[^{}]+\}', x)) != 1 or '|' in x:
-            errs.append(f'表現 {k} の例文 x は表現を {{words}} の形で1回だけ囲む（キーや | は書かない）')
-        pe = p.get('en', '') or ''
-        if len(pe.split()) < 2 or re.search(r'\d', pe):
-            errs.append(f'表現 {k} は2語以上の日常的な言い回しにする（数字や単なる名詞は不可）')
-    for m in re.finditer(r'\{(\w+)\|', txt):
-        if m.group(1) not in keys:
-            errs.append(f'本文の {{{m.group(1)}|...}} に対応する表現がない')
-    if re.search(r'[{}]', re.sub(r'\{\w+\|[^{}]+\}', '', txt)):
-        errs.append('本文に余分な { } がある')
-    return errs
+        base, in_text, x, in_x = S(p.get('en')), S(p.get('in_text')), S(p.get('x')), S(p.get('in_x'))
+        if not (base and S(p.get('ja')) and x and S(p.get('xj'))):
+            bad.append(f'"{base}": fill en, ja, x, xj')
+            continue
+        if len(base.split()) < 2 or re.search(r'\d', base):
+            bad.append(f'"{base}": must be an everyday phrase of 2+ words')
+            continue
+        hit = [(i, find_once(para, in_text)) for i, para in enumerate(en)]
+        hit = [(i, m) for i, m in hit if m]
+        if len(hit) != 1 or sum(len(re.findall(re.escape(in_text), para)) for para in en) != 1:
+            bad.append(f'"{base}": in_text "{in_text}" must appear exactly once in the article, copied exactly')
+            continue
+        mx = find_once(x, in_x)
+        if not mx:
+            bad.append(f'"{base}": in_x "{in_x}" must appear exactly once in x, copied exactly')
+            continue
+        i, m = hit[0]
+        if any(i == j and not (m.end() <= s0 or m.start() >= e0) for j, s0, e0 in used):
+            bad.append(f'"{base}": overlaps another phrase')
+            continue
+        k = re.sub(r'[^a-z0-9]+', '_', base.lower()).strip('_')[:24] or 'p'
+        while any(q['k'] == k for q in ph):
+            k += '2'
+        used.add((i, m.start(), m.end()))
+        ph.append({'k': k, 'en': base, 'ja': S(p['ja']),
+                   'x': x[:mx.start()] + '{' + x[mx.start():mx.end()] + '}' + x[mx.end():],
+                   'xj': S(p['xj']), '_at': (i, m.start(), m.end())})
+    ph = ph[:6]
+    if len(ph) < 4:
+        errs.append(f'need at least 4 usable phrases (now {len(ph)})')
+        errs += bad
+    if errs:
+        return None, errs
+    # 本文に印をつける（後ろから入れると位置がずれない）
+    for p in sorted(ph, key=lambda p: (p['_at'][0], -p['_at'][1])):
+        i, s0, e0 = p.pop('_at')
+        en[i] = en[i][:s0] + '{' + p['k'] + '|' + en[i][s0:e0] + '}' + en[i][e0:]
+    return {'date': date, 'tag': tag, 't': t, 'tj': tj, 'en': en, 'ja': ja, 'ph': ph}, []
 
 
 RULES = """You write a short daily English lesson for a Japanese adult learner (around CEFR B1).
 The learner is NOT a football player. They read football news to learn EVERYDAY English
-that is useful at work, with friends and in daily life — not football jargon.
+that is useful at work, with friends and in daily life - not football jargon.
 
 Write ONE short news article in plain, natural English about the story below.
 - Use only facts from the source text. Do not invent scores, quotes, names or numbers.
 - Write in your own words (do not copy sentences from the source).
 - 90 to 140 words, 2 to 4 short paragraphs.
-- Pick exactly 6 everyday phrases that appear in your article and that people often use at work,
+- Choose exactly 6 everyday phrases that appear in your article and that people often use at work,
   with friends and in daily life: phrasal verbs (e.g. "step down", "bounce back"), idioms
   (e.g. "turn the corner"), or useful verb collocations (e.g. "make a fresh start").
   Each must be 2+ words and worth memorising. NOT plain nouns or time words ("three months",
   "club management"), and NOT football-only terms ("clean sheet", "hat-trick").
+  Use each phrase only ONCE in the article.
 - Write the article so these phrases fit naturally; it should still read like real news.
-- Mark each phrase in the article exactly once as {key|words as they appear}, e.g. {hang|hung on}.
-  key: short lowercase English word, unique, letters/digits/underscore only.
-  Do not use { or } anywhere else.
 - Avoid phrases listed under "Recently used phrases".
+- Plain text only: no markup, no brackets.
 
 Return JSON only, with this shape:
 {
  "tag": "2-6 Japanese characters describing the topic, e.g. 移籍, 監督, ダービー, 代表, ケガ",
  "t": "English headline (short)",
  "tj": "Japanese headline",
- "en": ["paragraph 1 with {key|phrase}", "paragraph 2", ...],
- "ja": ["natural Japanese translation of paragraph 1", ...]   (same number as en, no braces),
+ "en": ["paragraph 1", "paragraph 2", ...],
+ "ja": ["natural Japanese translation of paragraph 1", ...],
  "ph": [
-   {"k": "key", "en": "base form, e.g. hang on", "ja": "short Japanese meaning",
-    "x": "an everyday example sentence NOT about football, with the phrase marked once as {words}, e.g. \"I need to {step down} from the committee.\" (no key, no |)",
+   {"en": "base form, e.g. hang on",
+    "in_text": "the phrase exactly as written in the article, e.g. hung on",
+    "ja": "short Japanese meaning",
+    "x": "an everyday example sentence NOT about football that uses the phrase",
+    "in_x": "the phrase exactly as written in x",
     "xj": "Japanese translation of x"}
    ... exactly 6 items
  ]
@@ -233,14 +263,14 @@ def main():
     prompt = (RULES + '\n\nRecently used phrases: ' + (', '.join(used_ph) or '(none)') +
               f'\n\nSource ({c["src"]}):\nHeadline: {c["title"]}\nSummary: {c["desc"]}\nText:\n{body}')
 
-    d, errs = None, ['未生成']
+    art, errs = None, ['未生成']
     for attempt in range(3):
         try:
             d = gemini(prompt)
         except Exception as e:  # noqa: BLE001
             errs = [str(e)]
             continue
-        errs = check(d) if isinstance(d, dict) else ['JSON が object でない']
+        art, errs = build(d, today)
         if not errs:
             break
         print(f'[warn] {attempt + 1}回目 やり直し: {errs}', file=sys.stderr)
@@ -249,10 +279,7 @@ def main():
         print(f'[error] 記事を作れなかった: {errs}', file=sys.stderr)
         return 1
 
-    art = {'date': today, 'tag': d['tag'].strip(), 't': d['t'].strip(), 'tj': d['tj'].strip(),
-           'en': [s.strip() for s in d['en']], 'ja': [s.strip() for s in d['ja']],
-           'ph': [{f: p[f].strip() for f in ('k', 'en', 'ja', 'x', 'xj')} for p in d['ph']],
-           'src': {'name': c['src'], 'url': c['url']}}
+    art['src'] = {'name': c['src'], 'url': c['url']}
     print(json.dumps(art, ensure_ascii=False, indent=1))
     if dry:
         return 0
