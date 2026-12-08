@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Matchday English</title>
+<meta name="description" content="サッカーのニュース記事を読みながら、日常でも使える英語表現を覚える学習アプリ。短い英語ニュースの色付き表現をタップすると意味と日常での例文が出て、表現カードや穴埋めクイズで復習できる。芝のピッチと電光掲示板のような見た目で、覚えた表現や読んだ記事、連続学習日数を記録する。英語多読、フレーズ帳、フラッシュカード。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Noto+Sans+JP:wght@400;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday study with matchday energy; reading stays calm like a sports page
+   IDEA the sports section of a matchday paper, held up on the pitch; progress on the stadium scoreboard
+   PICTURE a striped pitch band with chalk markings carrying the news sheet, card or quiz
+   COLOUR white (night: deep green-black) ground, pitch green field edge to edge, chalk white, referee yellow highlight, red for misses
+   TYPE Barlow Condensed for headlines and the board, Source Serif 4 for article text, Noto Sans JP for Japanese
+   LAYOUT scoreboard header, mode tabs and article chips, full-width pitch with the sheet, phrase list below; phone stacks in that order */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#08130d);--ink:light-dark(#0d1a13,#e8f2eb);--mute:light-dark(#56675d,#9db2a5);--line:light-dark(#dbe4de,#21352a);--panel:light-dark(#f2f6f3,#102119);--g1:light-dark(#178a45,#0f5f31);--g2:light-dark(#137a3c,#0c552b);--card:#fbfffc;--cink:#0d1a13;--yel:#ffd21f;--red:#e0353a;--ok:#118a42}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px 32px;padding-block:20px}
+h1{font:700 clamp(34px,5vw,48px)/1.05 "Barlow Condensed","Arial Narrow",sans-serif;letter-spacing:-.01em;margin:0}
+.top p{margin:2px 0 0;color:var(--mute)}
+.board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:#0b0f0d;border-radius:10px;padding:8px;gap:6px;min-width:min(100%,440px)}
+.board div{background:#151b18;border-radius:6px;padding:6px 10px;text-align:center}
+.board b{display:block;font:700 34px/1 "Barlow Condensed",sans-serif;color:var(--yel);font-variant-numeric:tabular-nums}
+.board b small{font-size:18px;color:#8fa197}
+.board b span{font:inherit;color:inherit;white-space:nowrap}
+.board span{font-size:12px;color:#b9c7bf;white-space:nowrap}
+.ctl{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;padding-block:0 16px}
+.tabs{display:flex;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:4px}
+.tabs button{border:0;background:none;border-radius:999px;padding:9px 18px;min-height:44px;font-weight:700}
+.tabs button[aria-selected=true]{background:var(--g1);color:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:7px 14px;min-height:40px;font-size:14px}
+.chips button small{color:var(--mute);margin-left:6px;font-size:13px}
+.chips button.on{border-color:var(--ink);background:var(--ink);color:var(--bg)}
+.chips button.on small{color:inherit;opacity:.75}
+.pitch{position:relative;background:repeating-linear-gradient(90deg,var(--g1) 0 90px,var(--g2) 90px 180px);min-height:460px;display:grid;place-items:center;overflow:hidden}
+.lines{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.lines *{fill:none;stroke:rgba(255,255,255,.5);stroke-width:3}
+.stage{position:relative;width:min(620px,100%);display:grid;gap:14px;justify-items:center}
+.stage.wide{width:min(780px,100%);justify-items:stretch}
+.meta{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;color:#fff;font-size:14px}
+.meta span{background:rgba(0,0,0,.25);padding:3px 12px;border-radius:999px;white-space:nowrap}
+.meta .ok{background:var(--yel);color:#111;font-weight:700}
+.card{width:100%;border:0;background:none;padding:0;perspective:1400px;text-align:center}
+.in{display:grid;transition:transform .5s cubic-bezier(.3,.7,.2,1);transform-style:preserve-3d}
+.card.flip .in{transform:rotateY(180deg)}
+.face{grid-area:1/1;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:8px;min-height:300px;padding:26px 24px;background:var(--card);color:var(--cink);border-radius:16px;box-shadow:0 2px 0 rgba(0,0,0,.15),0 14px 30px rgba(0,0,0,.25);backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.back{transform:rotateY(180deg)}
+.en{font:700 clamp(36px,7vw,56px)/1.05 "Barlow Condensed","Arial Narrow",sans-serif;overflow-wrap:anywhere}
+.hint{color:#5c6d63;font-size:14px}
+.ja{font-size:clamp(21px,4vw,26px);font-weight:700;line-height:1.35}
+.sm{font:700 22px/1.1 "Barlow Condensed",sans-serif;color:#137a3c}
+.lab{font-size:13px;color:#56675d;margin-top:6px}
+.x{font:400 18px/1.45 "Source Serif 4",Georgia,serif;max-width:34em;margin:0}
+.xj{color:#4c5c53;font-size:15px;margin:0}
+mark{background:color-mix(in srgb,var(--yel) 55%,transparent);color:inherit;padding:0 2px;border-radius:3px}
+.acts{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+.acts button,.nx{min-height:48px;border-radius:12px;border:0;padding:0 20px;font-weight:700;background:var(--card);color:var(--cink)}
+.acts .ic{width:52px;padding:0;font-size:28px;line-height:1;display:grid;place-items:center}
+.ic svg,.play svg,.tools svg{width:22px;height:22px}
+.acts .no{background:#fff0f0;color:#a3171c}
+.acts .yes{background:var(--yel);color:#111}
+.sheet{width:100%;background:var(--card);color:var(--cink);border-radius:16px;padding:clamp(18px,3vw,30px);box-shadow:0 14px 30px rgba(0,0,0,.25);display:grid;gap:14px}
+.qhead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;font-size:14px;color:#4c5c53}
+.seg{display:flex;border:1px solid #cfd9d2;border-radius:999px;padding:3px}
+.seg button{border:0;background:none;border-radius:999px;padding:6px 14px;min-height:36px;font-size:14px;color:var(--cink)}
+.seg button[aria-pressed=true]{background:var(--cink);color:#fff}
+.qw{font:700 clamp(32px,6vw,48px)/1.1 "Barlow Condensed","Arial Narrow",sans-serif;text-align:center;overflow-wrap:anywhere}
+.qs{font:400 clamp(20px,3.4vw,25px)/1.45 "Source Serif 4",Georgia,serif;text-align:center;margin:0}
+.qs u{text-decoration:none;border-bottom:2px solid #137a3c;padding:0 1.5em}
+.opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.opt{border:2px solid #d5dfd8;background:#fff;color:var(--cink);border-radius:12px;padding:12px 14px;min-height:56px;text-align:left;display:flex;gap:10px;align-items:center;line-height:1.35}
+.opt i{font:700 15px/1 "Barlow Condensed",sans-serif;font-style:normal;color:#7a8b81;flex:none}
+.opt.lat{font:600 21px/1.2 "Barlow Condensed",sans-serif}
+.opt:hover:not(:disabled){border-color:var(--g1)}
+.opt:disabled{cursor:default}
+.opt.right{border-color:var(--ok);background:#dcf6e5}
+.opt.wrong{border-color:var(--red);background:#ffe3e3}
+.fb{border-top:1px solid #e1e8e3;padding-top:12px;display:grid;gap:6px}
+.fb b{font:700 26px/1.1 "Barlow Condensed",sans-serif}
+.fb .g{color:var(--ok)}
+.fb .m{color:var(--red)}
+.fbr{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;margin-top:4px}
+.nx{background:var(--cink);color:#fff}
+.nx.lt{background:#e9f1ec;color:var(--cink)}
+.run{display:flex;gap:4px;align-items:center}
+.run svg{width:16px;height:16px}
+.strip{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px;scrollbar-width:thin}
+.strip button{flex:0 0 min(230px,72%);scroll-snap-align:start;text-align:left;border:0;border-radius:12px;padding:10px 14px;background:rgba(0,0,0,.28);color:#fff;display:grid;gap:2px;min-height:76px}
+.strip button.on{background:var(--card);color:var(--cink)}
+.strip small{font-size:12px;opacity:.8}
+.strip b{font:600 18px/1.15 "Barlow Condensed",sans-serif}
+.phead{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px;color:#4c5c53}
+.tag{background:var(--cink);color:#fff;border-radius:4px;padding:1px 8px;font-weight:700}
+.phead .ok{background:var(--yel);color:#111;border-radius:4px;padding:1px 8px;font-weight:700}
+.hl{font:700 clamp(30px,5vw,44px)/1.05 "Barlow Condensed","Arial Narrow",sans-serif;margin:0;text-wrap:balance}
+.tj{margin:-6px 0 0;color:#4c5c53;font-size:15px}
+.tools{display:flex;flex-wrap:wrap;gap:8px}
+.tools button{display:flex;align-items:center;gap:8px;border:1px solid #cfd9d2;background:#fff;color:var(--cink);border-radius:999px;padding:6px 16px;min-height:44px;font-size:14px;font-weight:700}
+.tools button[aria-pressed=true]{background:var(--cink);color:#fff;border-color:var(--cink)}
+.body{display:grid;gap:12px;border-top:3px double #cfd9d2;padding-top:14px}
+.pe{font:400 19px/1.7 "Source Serif 4",Georgia,serif;margin:0}
+.pj{margin:-4px 0 0;font-size:15px;color:#4c5c53;border-left:3px solid #cfd9d2;padding-left:10px}
+.ph{border:0;font:inherit;padding:0 2px;border-radius:3px;background:color-mix(in srgb,var(--yel) 40%,transparent);border-bottom:2px solid #137a3c;color:inherit}
+.ph.kn{background:none;border-bottom:2px dotted #137a3c}
+.ph.sel{background:var(--yel);border-bottom-color:var(--cink)}
+.tip{margin:0;font-size:13px;color:#56675d}
+.det{background:#f1f7f3;border-radius:12px;padding:14px 16px;display:grid;gap:6px;scroll-margin:20px}
+.det .acts{justify-content:flex-start}
+.det .acts button{background:#fff;border:1px solid #cfd9d2;min-height:44px}
+.det .acts .yes{background:var(--yel);border-color:var(--yel)}
+.list h2{font:700 32px/1.05 "Barlow Condensed",sans-serif;margin:0}
+.lh{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:end}
+.lh input{font-size:16px;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);width:min(320px,100%);min-height:44px}
+.note{color:var(--mute);font-size:14px;margin:6px 0 12px}
+#words{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:0 28px}
+#words li{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line);padding:4px 0}
+.star{border:0;background:none;width:44px;height:44px;font-size:22px;color:var(--line);flex:none}
+.star.on{color:#e6b800}
+.wen{border:0;background:none;padding:6px 0;text-align:left;font:600 21px/1.15 "Barlow Condensed",sans-serif;flex:1 1 50%}
+.wen:hover{color:var(--g1);text-decoration:underline}
+.wja{flex:1 1 50%;font-size:14px;color:var(--mute)}
+.empty{color:var(--mute);padding:12px 0}
+.sync{margin-top:24px;border:1px solid var(--line);border-radius:14px;padding:16px;background:var(--panel)}
+.sync h3{margin:0;font-size:17px}
+[hidden]{display:none!important}
+.srow{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.srow input{font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);min-height:44px;width:min(220px,100%)}
+.sb{border:0;border-radius:10px;padding:8px 16px;min-height:44px;background:var(--g1);color:#fff;font-weight:700}
+.sb.lt{background:var(--bg);color:var(--ink);border:1px solid var(--line)}
+.or{color:var(--mute);font-size:14px}
+#codeShow{font:700 22px/1 "Barlow Condensed",sans-serif;letter-spacing:.04em}
+.foot{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-top:20px;color:var(--mute);font-size:14px}
+.foot button{border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:8px 14px;min-height:44px}
+.foot button.warn{border-color:var(--red);color:var(--red)}
+@media(max-width:600px){.kb{display:none}.board b{font-size:28px}.board{min-width:100%}.tabs{width:100%}.tabs button{flex:1;padding:9px 6px}.opts{grid-template-columns:minmax(0,1fr)}.pitch{min-height:0}.face{min-height:260px}.pe{font-size:18px}}
+@media(prefers-reduced-motion:reduce){.in{transition:none}}
+</style>
+</head>
+<body>
+<header class="band top">
+  <div><h1>Matchday English</h1><p>サッカーのニュースで覚える日常英語</p></div>
+  <div class="board" aria-label="成績">
+    <div><b><span id="sKnown">0</span><small id="sTotal"></small></b><span>覚えた表現</span></div>
+    <div><b id="sRead">0</b><span>読んだ記事</span></div>
+    <div><b id="sStreak">0</b><span>連続日数</span></div>
+    <div><b id="sToday">0</b><span>今日の正解</span></div>
+  </div>
+</header>
+<nav class="band ctl" aria-label="学習モード">
+  <div class="tabs" role="tablist">
+    <button role="tab" data-mode="read">ニュース</button>
+    <button role="tab" data-mode="card">表現カード</button>
+    <button role="tab" data-mode="quiz">クイズ</button>
+  </div>
+  <div class="chips" id="cats"></div>
+</nav>
+<main class="band pitch">
+  <svg class="lines" viewBox="0 0 1200 500" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <rect x="30" y="20" width="1140" height="460"/><line x1="600" y1="20" x2="600" y2="480"/>
+    <circle cx="600" cy="250" r="90"/><circle cx="600" cy="250" r="4"/>
+    <rect x="30" y="110" width="170" height="280"/><rect x="30" y="185" width="60" height="130"/><path d="M200 200a75 75 0 0 1 0 100"/>
+    <rect x="1000" y="110" width="170" height="280"/><rect x="1110" y="185" width="60" height="130"/><path d="M1000 200a75 75 0 0 0 0 100"/>
+  </svg>
+  <div class="stage" id="stage" aria-live="polite"></div>
+</main>
+<section class="band list">
+  <div class="lh"><h2>表現一覧 <small id="lcount" class="note"></small></h2><input id="q" type="search" placeholder="検索（英語・日本語）" aria-label="表現を検索"></div>
+  <p class="note">英語をタップすると日常の例文を読み上げます。★を付けた表現は「覚えた」に数えられます。日付のない8本は学習用の架空ニュース、日付つきの記事は実際のニュースをもとに毎朝書き直して追加されます。</p>
+  <ul id="words"></ul>
+  <div class="sync" id="syncbox">
+    <h3>パソコンとスマホで記録を共有</h3>
+    <p id="sync" class="note">記録はこのブラウザに保存されます。</p>
+    <div id="syncOff" class="srow"><button id="newCode" class="sb">共有を始める（合言葉を作る）</button><span class="or">または</span><input id="codeIn" placeholder="別の端末の合言葉" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="合言葉"><button id="useCode" class="sb">つなぐ</button></div>
+    <div id="syncOn" class="srow" hidden><span>合言葉：<b id="codeShow"></b></span><button id="copyCode" class="sb">コピー</button><button id="offCode" class="sb lt">この端末の共有をやめる</button></div>
+  </div>
+  <div class="foot"><span>ほかの端末で同じ合言葉を入れると、同じ記録が出ます。</span><button id="reset">記録をリセット</button></div>
+</section>
+<script>
+{
+const BASE=[
+{id:"a1",tag:"移籍",t:"Marsh on the verge of Harbour City move",tj:"マーシュ、ハーバー・シティ移籍目前",
+en:["Northgate United captain Leo Marsh is {verge|on the verge of} joining Harbour City. The two clubs have been {talks|in talks} since last week, and sources say they have finally {agree|reached an agreement} on a fee.",
+"Marsh {turndown|turned down} a new contract at Northgate in the summer. The club says he will stay with the squad {timebeing|for the time being}, but most fans believe {matter|it's only a matter of time} before he leaves."],
+ja:["ノースゲート・ユナイテッドの主将レオ・マーシュが、ハーバー・シティへの移籍寸前だ。両クラブは先週から交渉を続けており、関係者によると移籍金でついに合意に達したという。",
+"マーシュは夏にノースゲートとの新契約を断っていた。クラブは当面はチームに残ると説明しているが、ほとんどのファンは退団は時間の問題だと考えている。"]},
+{id:"a2",tag:"逆転勝利",t:"Riverside fight back to stun Eastfield",tj:"リバーサイド、イーストフィールドに大逆転",
+en:["Riverside {fallbehind|fell behind} early on Saturday and were 2–0 down at half-time. But the second half was a different story.",
+"Coach Ana Silva made two changes, and they {turnaround|turned things around}. Riverside scored twice in ten minutes, then grabbed a winner {nick|in the nick of time}, deep into stoppage time.",
+"{odds|Against all odds}, they took all three points. 'We had to {makeup|make up for} a poor first half,' said Silva. 'The players are {moon|over the moon}.'"],
+ja:["リバーサイドは土曜の試合で序盤にリードを許し、前半を0対2で終えた。しかし後半は別物だった。",
+"アナ・シルバ監督が2人を交代させると流れが一変。リバーサイドは10分間で2点を返し、アディショナルタイム終盤のぎりぎりで決勝点を奪った。",
+"大方の予想を覆し、勝ち点3を手にした。「ひどい前半を取り返す必要があった」とシルバ監督。「選手たちは大喜びだ」"]},
+{id:"a3",tag:"ケガから復帰",t:"Keeper Berg back in training",tj:"GKベルグ、練習に復帰",
+en:["Harbour City goalkeeper Jonas Berg has been {outofaction|out of action} since March with a knee injury. His recovery suffered {setback|a setback} in May, when he needed a second operation.",
+"Now he is back in training, and his return is {ontrack|on track}. 'I'm {oneday|taking it one day at a time},' Berg said. Doctors say he is slightly {ahead|ahead of schedule}, but the club wants to {safe|play it safe} and may wait until after the international break."],
+ja:["ハーバー・シティのGKヨナス・ベルグは膝のケガで3月から離脱している。5月には2度目の手術が必要になり、回復は後退していた。",
+"現在は練習に復帰し、回復は順調だ。「焦らず一日ずつやっている」とベルグ。医師によると予定よりやや早いが、クラブは無理をさせず、代表戦の中断明けまで待つ可能性がある。"]},
+{id:"a4",tag:"監督辞任",t:"Eastfield boss steps down after poor run",tj:"イーストフィールド監督、不振で辞任",
+en:["Eastfield Rovers manager Paul Reid has {stepdown|stepped down} after six defeats in a row. Reid had been {pressure|under pressure} for weeks, with fans calling for change.",
+"'I {responsibility|take responsibility for} the results,' Reid said. 'It's the right time for us to {partways|part ways}.' With the club's place in the league {online|on the line}, Eastfield hope a new coach will bring {fresh|a fresh start}."],
+ja:["イーストフィールド・ローヴァーズのポール・リード監督が6連敗を受けて辞任した。リード監督は変化を求めるファンの声で、何週間もプレッシャーにさらされていた。",
+"「結果の責任は私にある」とリード監督。「今が別々の道を歩むべきときだ」。リーグ残留がかかる中、イーストフィールドは新監督による再出発に期待している。"]},
+{id:"a5",tag:"若手デビュー",t:"Teenager Torres makes dream debut",tj:"17歳トーレス、夢のデビュー",
+en:["Seventeen-year-old Mia Torres scored on her debut for Riverside on Sunday. 'It's {dream|a dream come true},' she said after the game.",
+"Torres joined the academy at nine and has {workup|worked her way up} through every youth team. She is quickly {name|making a name for herself}, but coach Silva says she is still {ropes|learning the ropes}.",
+"'There's a lot of hype, and she needs to {feet|keep her feet on the ground},' Silva added. 'If she keeps working hard, she will {liveup|live up to expectations}.'"],
+ja:["17歳のミア・トーレスが日曜、リバーサイドでのデビュー戦でゴールを決めた。「夢がかなった」と試合後に語った。",
+"トーレスは9歳でアカデミーに入り、すべてのユースチームを一歩ずつ上がってきた。急速に名を上げているが、シルバ監督は「まだ仕事を覚えている段階」だと話す。",
+"「注目が集まっているが、浮かれず地に足をつける必要がある」とシルバ監督。「努力を続ければ、期待に応えてくれるだろう」"]},
+{id:"a6",tag:"チケット値上げ",t:"Fans protest ticket price rise",tj:"チケット値上げにファンが抗議",
+en:["Northgate United fans have {speakout|spoken out against} plans to raise ticket prices next season. Season tickets will {goup|go up} by 15%, and many supporters say they simply {afford|can't afford} it.",
+"'People are struggling to {ends|make ends meet},' said one fan group. The club says higher prices will help the team {longrun|in the long run}, but it has refused to {backdown|back down} so far."],
+ja:["ノースゲート・ユナイテッドのファンが、来季のチケット値上げ計画に反対の声を上げている。シーズンチケットは15%値上がりする予定で、多くのサポーターは払う余裕がないと話す。",
+"「みんな家計のやりくりに苦労している」とあるファン団体。クラブは長い目で見ればチームのためになると説明しているが、今のところ引き下がる気配はない。"]},
+{id:"a7",tag:"試合中止",t:"Snow forces match to be called off",tj:"大雪で試合が中止に",
+en:["Saturday's game between Harbour City and Riverside has been {calloff|called off} {dueto|due to} heavy snow. The decision was made {notice|at short notice}, just two hours before kick-off.",
+"The league says the match will be {resched|rescheduled} for next month. 'We will {posted|keep everyone posted} about the new date,' said a club spokesperson. Some supporters were frustrated, but others chose to {bright|look on the bright side}: 'At least we can watch it in better weather!'"],
+ja:["土曜のハーバー・シティ対リバーサイド戦が大雪のため中止になった。決定はキックオフのわずか2時間前という急なものだった。",
+"リーグによると、試合は来月に日程を変更して行われる。「新しい日程は随時お知らせします」とクラブ広報。不満を漏らすサポーターもいたが、前向きに考える人もいた。「少なくとも、もっといい天気で見られる！」"]},
+{id:"a8",tag:"優勝争い",t:"Title race goes down to the wire",tj:"優勝争いは最終節までもつれる",
+en:["With one game left, Harbour City and Northgate are {neck|neck and neck} at the top, level on points. The title race will {wire|go down to the wire}.",
+"'{comesdown|It all comes down to} Sunday,' said Harbour City's captain. 'We have to {nerve|hold our nerve} and {allout|go all out} for ninety minutes.' Whatever happens, he admitted that finishing the season would be {weight|a weight off our shoulders}."],
+ja:["残り1試合で、ハーバー・シティとノースゲートは勝ち点で並び首位を争っている。優勝争いは最後の最後までもつれそうだ。",
+"「すべては日曜次第だ」とハーバー・シティの主将。「落ち着きを保って、90分間全力を出し切らないといけない」。どんな結果になっても、シーズンを終えれば肩の荷が下りると認めた。"]}
+];
+const P={
+verge:["on the verge of","〜する寸前で","I was {on the verge of} tears when I heard the news.","ニュースを聞いて泣きそうになった。"],
+talks:["in talks (with)","〜と交渉中・話し合い中","We're {in talks} with the landlord about the rent.","家賃について大家さんと話し合い中だ。"],
+agree:["reach an agreement","合意に達する","My sister and I finally {reached an agreement} about who does the dishes.","皿洗いの担当について、妹とやっと話がまとまった。"],
+turndown:["turn down","断る","I {turned down} the invitation because I was tired.","疲れていたので誘いを断った。"],
+timebeing:["for the time being","当面は・しばらくは","I'll stay at my parents' place {for the time being}.","しばらくは実家にいるつもりだ。"],
+matter:["it's only a matter of time","時間の問題だ","{It's only a matter of time} before it starts raining.","雨が降り出すのは時間の問題だ。"],
+fallbehind:["fall behind","遅れをとる・リードされる","I {fell behind} with my work while I was sick.","体調を崩している間に仕事が遅れた。"],
+turnaround:["turn things around","状況を好転させる","A good night's sleep can really {turn things around}.","ぐっすり眠ると状況ががらっと良くなることもある。"],
+nick:["in the nick of time","ぎりぎり間に合って","I caught the last train {in the nick of time}.","終電にぎりぎり間に合った。"],
+odds:["against all odds","不利な状況にもかかわらず・予想を覆して","{Against all odds}, the little café is still open.","不利な状況にもかかわらず、その小さなカフェはまだ営業している。"],
+makeup:["make up for","〜を埋め合わせる・取り返す","I'll cook dinner to {make up for} being late.","遅刻の埋め合わせに夕飯を作るよ。"],
+moon:["over the moon","大喜びで","My mum was {over the moon} with her birthday present.","母は誕生日プレゼントに大喜びだった。"],
+outofaction:["out of action","動けない・使えない状態で","My laptop has been {out of action} all week.","パソコンが一週間ずっと使えない。"],
+setback:["a setback","つまずき・後退","Losing my notes was {a setback}, but I'll manage.","ノートをなくしたのは痛手だったけど、なんとかする。"],
+ontrack:["on track","順調で・予定どおりで","Are we still {on track} to finish by Friday?","金曜までに終わる予定どおり進んでる？"],
+oneday:["take it one day at a time","焦らず一日ずつやる","Starting a new job is hard, so I'm {taking it one day at a time}.","新しい仕事は大変だから、焦らず一日ずつやっている。"],
+ahead:["ahead of schedule","予定より早く","The new station opened {ahead of schedule}.","新しい駅は予定より早く開業した。"],
+safe:["play it safe","無理をしない・安全策をとる","Let's {play it safe} and leave early.","念のため早めに出よう。"],
+stepdown:["step down","辞任する・身を引く","She {stepped down} as team leader to spend more time with her kids.","子どもと過ごす時間を増やすため、彼女はチームリーダーを降りた。"],
+pressure:["under pressure","プレッシャーを受けて","I work better when I'm not {under pressure}.","プレッシャーがないほうが仕事がはかどる。"],
+responsibility:["take responsibility for","〜の責任を取る","You need to {take responsibility for} your own health.","自分の健康には自分で責任を持たないと。"],
+partways:["part ways","別れる・関係を終える","My business partner and I {parted ways} on good terms.","共同経営者とは円満に別れた。"],
+online:["on the line","（〜が）かかっている","My reputation is {on the line} with this project.","この仕事には自分の評判がかかっている。"],
+fresh:["a fresh start","再出発・心機一転","Moving to a new city gave me {a fresh start}.","新しい街に引っ越して心機一転できた。"],
+dream:["a dream come true","夢がかなったこと","Opening my own shop was {a dream come true}.","自分の店を開くのは夢だった。"],
+workup:["work one's way up","下積みから一歩ずつ上がる","He {worked his way up} from part-timer to store manager.","彼はアルバイトから店長まで上がった。"],
+name:["make a name for oneself","名を上げる・有名になる","She {made a name for herself} as a wedding photographer.","彼女はウェディングカメラマンとして名を上げた。"],
+ropes:["learn the ropes","やり方・コツを覚える","It took me a month to {learn the ropes} at my new job.","新しい職場で仕事を覚えるのに1か月かかった。"],
+feet:["keep one's feet on the ground","地に足をつける・浮かれない","Even after a record month, he {keeps his feet on the ground}.","過去最高の月の後でも、彼は浮かれない。"],
+liveup:["live up to expectations","期待に応える","The new ramen place didn't {live up to expectations}.","新しいラーメン屋は期待ほどではなかった。"],
+speakout:["speak out against","〜に反対の声を上げる","Local residents {spoke out against} the new car park.","地元の住民は新しい駐車場に反対の声を上げた。"],
+goup:["go up","上がる・値上がりする","The price of rice has {gone up} again.","お米の値段がまた上がった。"],
+afford:["can't afford (to)","〜する余裕がない","I {can't afford} a new car right now.","今は新車を買う余裕がない。"],
+ends:["make ends meet","やりくりする・生計を立てる","Many freelancers take on extra work to {make ends meet}.","多くのフリーランスは、やりくりのために仕事を掛け持ちしている。"],
+longrun:["in the long run","長い目で見れば","Cooking at home saves money {in the long run}.","自炊は長い目で見ればお金の節約になる。"],
+backdown:["back down","引き下がる・主張を取り下げる","She refused to {back down} in the argument.","彼女は言い合いで一歩も引かなかった。"],
+calloff:["call off","中止にする","We {called off} the barbecue because of the rain.","雨でバーベキューを中止にした。"],
+dueto:["due to","〜が原因で・〜のため","The train was late {due to} an accident.","事故のため電車が遅れた。"],
+notice:["at short notice","急に・直前に","Sorry to cancel {at short notice}.","直前のキャンセルでごめんなさい。"],
+resched:["reschedule","日程を変更する","Can we {reschedule} our meeting to Thursday?","打ち合わせを木曜に変更できますか？"],
+posted:["keep someone posted","随時知らせる","I'll {keep you posted} on the delivery.","配送の状況は随時連絡します。"],
+bright:["look on the bright side","良い面を見る・前向きに考える","{Look on the bright side}, at least nobody got hurt.","良い面を見よう、少なくとも誰もケガしなかった。"],
+neck:["neck and neck","接戦で・互角で","The two shops are {neck and neck} in sales.","2つの店の売上は互角だ。"],
+wire:["go down to the wire","最後の最後までもつれる","The vote {went down to the wire}.","投票は最後の最後までもつれた。"],
+comesdown:["it all comes down to","結局は〜次第だ","{It all comes down to} how much time you have.","結局は時間がどれだけあるか次第だ。"],
+nerve:["hold one's nerve","落ち着きを保つ","I {held my nerve} during the job interview.","面接では落ち着いていられた。"],
+allout:["go all out","全力を出す","We {went all out} for my dad's 60th birthday.","父の60歳の誕生日を全力でお祝いした。"],
+weight:["a weight off one's shoulders","肩の荷が下りること","Finishing my tax return was {a weight off my shoulders}.","確定申告を終えて肩の荷が下りた。"]
+};
+// 記録の共有先（Google Apps Script のウェブアプリURL）。空なら共有はオフ。
+const API="";
+let A=BASE.slice();
+const KEY="matchday-en-v1";
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));
+const day=(d=new Date())=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+const plain=s=>s.replace(/\{(?:\w+\|)?([^}]+)\}/g,"$1");
+const marked=s=>esc(s).replace(/\{(?:\w+\|)?([^}]+)\}/g,"<mark>$1</mark>");
+let PH=[];
+const buildPH=()=>{PH=Object.entries(P).map(([id,[en,ja,x,xj]])=>{const a=A.find(a=>a.en.some(p=>p.includes("{"+id+"|")));let n="";if(a){for(const p of a.en){if(!p.includes("{"+id+"|"))continue;const ss=p.match(/[^.!?]+[.!?]+['’]?\s*/g)||[p];n=(ss.find(s=>s.includes("{"+id+"|"))||p).trim().replace(/\{(\w+)\|([^}]+)\}/g,(m,k,t)=>k===id?"{"+t+"}":t)}}return {id,en,ja,x,xj,a:a?a.id:"",n}}).filter(p=>p.a)};
+buildPH();
+const byId=id=>PH.find(p=>p.id===id);
+const artOf=id=>A.find(a=>a.id===id);
+const SPK='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+const BALL='<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8.5" fill="#fff" stroke="#0d1a13" stroke-width="1.5"/><path d="M10 6l3 2.2-1.2 3.6H8.2L7 8.2z" fill="#0d1a13"/></svg>';
+
+let st={known:{},miss:{},read:{},days:[],today:{d:"",n:0},qt:"fill",mode:"read",cat:"all",art:"a1"};
+try{const s=JSON.parse(localStorage.getItem(KEY)||"null");if(s&&typeof s==="object")st=Object.assign(st,s)}catch(e){}
+if(!["read","card","quiz"].includes(st.mode))st.mode="read";
+if(st.cat!=="all"&&st.cat!=="daily"&&!artOf(st.cat))st.cat="all";
+
+if(!st.read||typeof st.read!=="object")st.read={};
+const isN=k=>/^n\d/.test(k),isD=k=>/^d\d/.test(k);
+for(const k of Object.keys(st.known))if(!P[k]&&!isN(k))delete st.known[k];
+for(const k of Object.keys(st.miss))if(!P[k]&&!isN(k))delete st.miss[k];
+const touch=()=>{const t=day();if(st.days[st.days.length-1]!==t){st.days.push(t);st.days=st.days.slice(-400)}if(st.today.d!==t)st.today={d:t,n:0}};
+const streak=()=>{const set=new Set(st.days);const d=new Date();if(!set.has(day(d)))d.setDate(d.getDate()-1);let n=0;while(set.has(day(d))){n++;d.setDate(d.getDate()-1)}return n};
+
+let ref=null,synced=false,lastGet=0,writing=false,pending=false,saveT=null,lastSig="",lastSent=0;
+const pack=()=>({known:Object.keys(st.known).filter(k=>P[k]||isN(k)),miss:Object.entries(st.miss).filter(e=>e[1]>0&&(P[e[0]]||isN(e[0]))),read:Object.keys(st.read).filter(k=>artOf(k)||isD(k)),days:st.days,today:st.today,qt:st.qt});
+const sig=()=>JSON.stringify(pack());
+const setSync=s=>{const el=document.getElementById("sync");if(el)el.textContent={wait:"記録を読み込み中…",ok:"記録はパソコンとスマホで共有されます。",err:"今は共有できません。記録はこのブラウザに保存しています。",off:"記録はこのブラウザに保存されます。",none:"共有の準備がまだです（設定待ち）。記録はこのブラウザに保存されます。"}[s]};
+const push=async()=>{
+  if(!ref||!synced)return;
+  if(writing){pending=true;return}
+  const s=sig();if(s===lastSig)return;
+  writing=true;
+  try{const p=pack();p.at=Date.now();lastSent=p.at;const r=await fetch(API,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({code:ref,data:p})}).then(r=>r.json());if(!r.ok)throw r;lastSig=s;setSync("ok")}catch(e){setSync("err")}
+  writing=false;
+  if(pending){pending=false;push()}
+};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}if(synced){clearTimeout(saveT);saveT=setTimeout(push,800)}};
+const unpack=d=>{
+  st.known={};for(const k of d.known||[])if(P[k]||isN(k))st.known[k]=true;
+  st.miss={};for(const e of d.miss||[])if(P[e[0]]||isN(e[0]))st.miss[e[0]]=e[1];
+  st.read={};for(const k of d.read||[])if(artOf(k)||isD(k))st.read[k]=true;
+  st.days=[...new Set([...(d.days||[]),...st.days])].sort().slice(-400);
+  if(d.today&&(d.today.d>st.today.d||(d.today.d===st.today.d&&d.today.n>st.today.n)))st.today={d:d.today.d,n:d.today.n};
+  if(d.qt==="fill"||d.qt==="mean")st.qt=d.qt;
+};
+
+const syn=window.speechSynthesis||null;
+const web=t=>{try{if(!syn)return;syn.cancel();const u=new SpeechSynthesisUtterance(t);u.lang="en-GB";const vs=syn.getVoices();const v=vs.find(v=>v.lang==="en-GB")||vs.find(v=>/^en/.test(v.lang));if(v)u.voice=v;u.rate=.9;syn.speak(u)}catch(e){}};
+const say=t=>web(t);
+const sayP=p=>say(p.en.replace(/ \(.*\)$/,"")+". "+plain(p.x));
+
+const inCat=(p,c)=>c==="all"||(c==="daily"?isD(p.a):p.a===c);
+const pool=()=>{const p=PH.filter(x=>inCat(x,st.cat));return p.length>=4?p:PH};
+const shuf=a=>{a=a.slice();for(let k=a.length-1;k>0;k--){const j=Math.floor(Math.random()*(k+1));[a[k],a[j]]=[a[j],a[k]]}return a};
+let deck=[],i=0,flipped=false,q=null,run=0,sel=null,showJa=false,resetArm=false;
+const build=()=>{const p=pool();deck=[...shuf(p.filter(w=>!st.known[w.id])),...shuf(p.filter(w=>st.known[w.id]))];i=0;flipped=false};
+const pick=()=>{
+  const p=pool();const wt=p.map(w=>(st.known[w.id]?1:3)+(st.miss[w.id]||0)*2);const sum=wt.reduce((a,b)=>a+b,0);
+  let w=p[0];
+  for(let t=0;t<6;t++){let r=Math.random()*sum;for(let k=0;k<p.length;k++){r-=wt[k];if(r<=0){w=p[k];break}}if(!q||q.w!==w||p.length<2)break}
+  const ds=shuf(PH.filter(x=>x!==w)).slice(0,3);
+  q={w,opts:shuf([w,...ds]),ans:null,t:st.qt};
+};
+
+const stage=$("#stage");
+function readView(){
+  if(!artOf(st.art))st.art=A[0].id;
+  const a=artOf(st.art);const k=A.indexOf(a);const md=x=>x.date?+x.date.slice(5,7)+"/"+ +x.date.slice(8):"";
+  const rich=s=>s.split(/(\{\w+\|[^}]+\})/).map(t=>{const m=t.match(/^\{(\w+)\|([^}]+)\}$/);return m?`<button class="ph${st.known[m[1]]?" kn":""}${sel===m[1]?" sel":""}" data-a="ph" data-p="${m[1]}">${esc(m[2])}</button>`:esc(t)}).join("");
+  const p=sel&&byId(sel);
+  const det=p?`<div class="det" id="det"><div><span class="sm">${esc(p.en)}</span>　<b>${esc(p.ja)}</b></div><div class="lab">日常ではこう使う</div><p class="x">${marked(p.x)}</p><p class="xj">${esc(p.xj)}</p><div class="acts"><button class="ic" data-a="sayp" aria-label="例文を聞く">${SPK}</button><button class="${st.known[p.id]?"":"yes"}" data-a="knowp" aria-pressed="${!!st.known[p.id]}">${st.known[p.id]?"覚えた（取り消す）":"覚えた"}</button></div></div>`:"";
+  stage.className="stage wide";
+  stage.innerHTML=`<div class="strip" id="strip">${A.map((x,n)=>`<button class="${x.id===a.id?"on":""}" data-a="art" data-k="${x.id}" aria-current="${x.id===a.id}"><small>${x.date?md(x)+" ":(n+1)+". "}${esc(x.tag)}${x.date===day()?"　NEW":""}${st.read[x.id]?"　読んだ":""}</small><b>${esc(x.t)}</b></button>`).join("")}</div>
+  <article class="sheet"><div class="phead"><span class="tag">${esc(a.tag)}</span><span>${a.date?esc(md(a))+" のニュース":"記事 "+(k+1)+" / "+A.length}</span>${st.read[a.id]?'<span class="ok">読んだ</span>':""}</div>
+  <h2 class="hl">${esc(a.t)}</h2>${showJa?`<p class="tj">${esc(a.tj)}</p>`:""}
+  <div class="tools"><button data-a="readall">${SPK}記事を聞く</button><button data-a="ja" aria-pressed="${showJa}">和訳を表示</button></div>
+  <div class="body">${a.en.map((s,n)=>`<p class="pe">${rich(s)}</p>${showJa?`<p class="pj">${esc(a.ja[n])}</p>`:""}`).join("")}</div>
+  <p class="tip">黄色の表現をタップすると、意味と日常での使い方が出ます。</p>${det}${a.src?`<p class="tip">元になったニュース：<a href="${esc(a.src.url)}" target="_blank" rel="noopener">${esc(a.src.name)}</a>（学習用にやさしく書き直しています）</p>`:""}
+  <div class="fbr"><button class="nx lt" data-a="aprev">‹ 前の記事</button><button class="nx" data-a="done">${st.read[a.id]?"次の記事 ›":"読み終えた ›"}</button></div></article>`;
+  const on=stage.querySelector(".strip .on");if(on)stage.querySelector("#strip").scrollLeft=on.offsetLeft-16;
+}
+function cardView(){
+  if(!deck.length)build();
+  const w=deck[i];const a=artOf(w.a);
+  stage.className="stage";
+  stage.innerHTML=`<div class="meta"><span>${i+1} / ${deck.length}</span><span>${esc(a?a.tag:"")}</span>${st.known[w.id]?'<span class="ok">覚えた</span>':""}</div>
+  <button class="card${flipped?" flip":""}" data-a="flip" aria-label="カードをめくる（スペースキー）"><span class="in">
+   <span class="face front"><span class="en">${esc(w.en)}</span><span class="hint">タップで意味と例文</span></span>
+   <span class="face back"><span class="sm">${esc(w.en)}</span><span class="ja">${esc(w.ja)}</span><span class="lab">ニュースでは</span><span class="x">${marked(w.n)}</span><span class="lab">日常では</span><span class="x">${marked(w.x)}</span><span class="xj">${esc(w.xj)}</span></span>
+  </span></button>
+  <div class="acts"><button class="ic" data-a="prev" aria-label="前のカード">‹</button><button class="ic" data-a="say" aria-label="例文を聞く">${SPK}</button><button class="no" data-a="no">まだ</button><button class="yes" data-a="yes">覚えた</button><button class="ic" data-a="next" aria-label="次のカード">›</button></div>`;
+}
+function quizView(){
+  if(!q||q.t!==st.qt)pick();
+  const {w,opts,ans}=q;const fill=q.t==="fill";const a=artOf(w.a);
+  const prompt=fill?`<p class="qs">${esc(w.x).replace(/\{([^}]+)\}/,"<u></u>")}</p><p class="xj" style="text-align:center">${esc(w.xj)}</p>`:`<div class="qw">${esc(w.en)}</div>`;
+  const os=opts.map((o,k)=>{let c="opt"+(fill?" lat":"");if(ans!==null){if(o===w)c+=" right";else if(k===ans)c+=" wrong"}return `<button class="${c}" data-a="opt" data-k="${k}"${ans!==null?" disabled":""}><i>${k+1}</i><span>${esc(fill?o.en:o.ja)}</span></button>`}).join("");
+  const ok=ans!==null&&opts[ans]===w;
+  const fb=ans===null?"":`<div class="fb"><b class="${ok?"g":"m"}">${ok?"ゴール！正解":"惜しい！正解は…"}</b><div><span class="sm">${esc(w.en)}</span>　${esc(w.ja)}</div><p class="x">${marked(w.x)}</p><p class="xj">${esc(w.xj)}</p><div class="lab">ニュース（${esc(a?a.tag:"")}）では</div><p class="x">${marked(w.n)}</p><div class="fbr"><button class="nx lt" data-a="say" aria-label="例文を聞く">${SPK}</button><button class="nx" data-a="nextq">次の問題 ›</button></div></div>`;
+  stage.className="stage";
+  stage.innerHTML=`<div class="meta"><span>${esc(a?a.tag:"")}</span><span class="run">連続正解 ${run} ${BALL.repeat(Math.min(run,5))}</span></div>
+  <div class="sheet"><div class="qhead"><div class="seg" role="group" aria-label="問題の種類"><button data-a="qt" data-d="fill" aria-pressed="${st.qt==="fill"}">穴埋め</button><button data-a="qt" data-d="mean" aria-pressed="${st.qt==="mean"}">意味</button></div><span class="kb">数字キー1〜4でも答えられます</span></div>${fill?'<div class="lab" style="text-align:center">空欄に入る表現は？（形が変わることがあります）</div>':""}${prompt}<div class="opts">${os}</div>${fb}</div>`;
+}
+function board(){
+  $("#sKnown").textContent=PH.filter(w=>st.known[w.id]).length;
+  $("#sTotal").textContent="/"+PH.length;
+  $("#sRead").textContent=A.filter(a=>st.read[a.id]).length;
+  $("#sStreak").textContent=streak();
+  $("#sToday").textContent=st.today.d===day()?st.today.n:0;
+}
+function ctl(){
+  for(const b of document.querySelectorAll(".tabs button"))b.setAttribute("aria-selected",b.dataset.mode===st.mode);
+  const c=$("#cats");
+  if(st.mode==="read"){c.innerHTML="";c.hidden=true;return}
+  c.hidden=false;
+  const all=[["all","すべて"],...(A.some(a=>a.date)?[["daily","毎日のニュース"]]:[]),...BASE.map(a=>[a.id,a.tag])];
+  c.innerHTML=all.map(([id,n])=>{const p=PH.filter(w=>inCat(w,id));const k=p.filter(w=>st.known[w.id]).length;return `<button data-c="${id}" class="${st.cat===id?"on":""}" aria-pressed="${st.cat===id}">${esc(n)}<small>${k}/${p.length}</small></button>`}).join("");
+}
+function list(){
+  const s=$("#q").value.trim().toLowerCase();
+  const p=PH.filter(w=>!s||(w.en+" "+w.ja+" "+w.x).toLowerCase().includes(s));
+  $("#lcount").textContent=p.length+"件";
+  $("#words").innerHTML=p.length?p.map(w=>`<li><button class="star${st.known[w.id]?" on":""}" data-a="star" data-id="${w.id}" aria-label="${esc(w.en)} を覚えた" aria-pressed="${!!st.known[w.id]}">★</button><button class="wen" data-a="sayw" data-id="${w.id}">${esc(w.en)}</button><span class="wja">${esc(w.ja)}</span></li>`).join(""):'<li class="empty">見つかりませんでした</li>';
+}
+function render(){({read:readView,card:cardView,quiz:quizView})[st.mode]();board();ctl();list();save()}
+
+function act(a,k){
+  if(st.mode==="card"&&!deck.length)build();
+  const w=st.mode==="card"?deck[i]:q&&q.w;
+  if(a==="flip"){flipped=!flipped;stage.querySelector(".card").classList.toggle("flip",flipped);return}
+  if(a==="say"){if(w)sayP(w);return}
+  if(a==="readall"){const x=artOf(st.art);say(x.t+". "+x.en.map(plain).join(" "));return}
+  if(a==="sayp"){if(sel)sayP(byId(sel));return}
+  if(a==="ph"){sel=sel===k?null:k}
+  else if(a==="art"){st.art=k;sel=null}
+  else if(a==="ja"){showJa=!showJa}
+  else if(a==="knowp"){touch();if(st.known[sel])delete st.known[sel];else st.known[sel]=true;deck=[]}
+  else if(a==="done"||a==="aprev"){if(a==="done"){touch();st.read[st.art]=true}const n=A.findIndex(x=>x.id===st.art);st.art=A[(n+(a==="done"?1:A.length-1))%A.length].id;sel=null}
+  else if(a==="next"||a==="prev"){i=(i+(a==="next"?1:deck.length-1))%deck.length;flipped=false}
+  else if(a==="yes"||a==="no"){touch();if(a==="yes")st.known[w.id]=true;else delete st.known[w.id];flipped=false;i++;if(i>=deck.length)build()}
+  else if(a==="opt"){if(q.ans!==null)return;q.ans=k;touch();if(q.opts[k]===q.w){run++;st.today.n++;if(st.miss[q.w.id])st.miss[q.w.id]--}else{run=0;st.miss[q.w.id]=(st.miss[q.w.id]||0)+1}}
+  else if(a==="nextq"){pick()}
+  else if(a==="qt"){st.qt=k;q=null}
+  render();
+  if(a==="ph"&&sel){const d=document.getElementById("det");if(d)d.scrollIntoView({block:"nearest",behavior:"smooth"})}
+  if(a==="done"||a==="aprev"||a==="art"){const s=stage.querySelector(".sheet");if(s&&s.getBoundingClientRect().top<0)s.scrollIntoView({block:"start"})}
+  if(a==="nextq"||a==="next"||a==="prev"||a==="yes"||a==="no"){const f=stage.querySelector(".opt,.card");if(f)f.focus({preventScroll:true})}
+}
+stage.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const a=b.dataset.a;if(a==="opt")act(a,+b.dataset.k);else if(a==="qt")act(a,b.dataset.d);else if(a==="ph")act(a,b.dataset.p);else if(a==="art")act(a,b.dataset.k);else if(a)act(a)});
+document.querySelector(".tabs").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;st.mode=b.dataset.mode;q=null;flipped=false;render()});
+$("#cats").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;st.cat=b.dataset.c;deck=[];q=null;run=0;render()});
+$("#words").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const w=byId(b.dataset.id);if(!w)return;if(b.dataset.a==="sayw")sayP(w);else{if(st.known[w.id])delete st.known[w.id];else{st.known[w.id]=true;touch()}deck=deck.length?deck:[];render()}});
+$("#q").addEventListener("input",list);
+$("#reset").addEventListener("click",e=>{const b=e.currentTarget;if(!resetArm){resetArm=true;b.textContent="本当に消す？もう一度押す";b.classList.add("warn");setTimeout(()=>{resetArm=false;b.textContent="記録をリセット";b.classList.remove("warn")},4000);return}resetArm=false;b.textContent="記録をリセット";b.classList.remove("warn");st.known={};st.miss={};st.read={};st.days=[];st.today={d:"",n:0};run=0;deck=[];q=null;render()});
+document.addEventListener("keydown",e=>{
+  if(e.target.matches("input,textarea"))return;
+  if(e.target.closest("button")&&(e.key===" "||e.key==="Enter"))return;
+  if(st.mode==="card"){if(e.key===" "){e.preventDefault();act("flip")}else if(e.key==="ArrowRight")act("next");else if(e.key==="ArrowLeft")act("prev")}
+  else if(st.mode==="quiz"&&q){if(q.ans===null&&/^[1-4]$/.test(e.key))act("opt",+e.key-1);else if(q.ans!==null&&e.key==="Enter")act("nextq")}
+});
+const toNews=d=>{
+  try{
+    if(!d||typeof d.date!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(d.date))return null;
+    const S=v=>typeof v==="string"?v.slice(0,1500):"";
+    const en=Array.isArray(d.en)?d.en.map(S).filter(Boolean).slice(0,6):[];
+    const ja=Array.isArray(d.ja)?d.ja.map(S):[];
+    if(!en.length||!S(d.t))return null;
+    const pre="n"+d.date.replace(/-/g,"")+"_";const txt=en.join("\n");const ok=[];
+    for(const p of Array.isArray(d.ph)?d.ph.slice(0,10):[]){
+      if(!p||!/^\w{1,30}$/.test(p.k||"")||!S(p.en)||!S(p.ja)||!S(p.x))continue;
+      if((S(p.x).match(/\{[^{}]+\}/g)||[]).length!==1)continue;
+      if(txt.split("{"+p.k+"|").length!==2)continue;
+      ok.push(p);
+    }
+    const keep=new Set(ok.map(p=>p.k));
+    const fix=s=>s.split(/(\{\w+\|[^{}]+\})/).map(t=>{const m=t.match(/^\{(\w+)\|([^{}]+)\}$/);return m?(keep.has(m[1])?"{"+pre+m[1]+"|"+m[2]+"}":m[2]):t.replace(/[{}]/g,"")}).join("");
+    for(const p of ok)P[pre+p.k]=[S(p.en),S(p.ja),S(p.x),S(p.xj)];
+    const src=d.src&&typeof d.src.url==="string"&&/^https:\/\//.test(d.src.url)?{name:S(d.src.name)||"元の記事",url:d.src.url}:null;
+    return {id:"d"+d.date.replace(/-/g,""),date:d.date,tag:S(d.tag)||"ニュース",t:S(d.t),tj:S(d.tj),en:en.map(fix),ja:en.map((_,n)=>S(ja[n])),src};
+  }catch(e){return null}
+};
+const loadNews=async()=>{
+  try{
+    const docs=await fetch("news.json",{cache:"no-store"}).then(r=>r.json());
+    const list=(Array.isArray(docs)?docs:[]).map(toNews).filter(Boolean).sort((x,y)=>x.date<y.date?1:-1).slice(0,365);
+    if(!list.length)return;
+    A=[...list,...BASE];buildPH();
+    if(!st.read[list[0].id]&&st.seen!==list[0].id){st.art=list[0].id;st.seen=list[0].id;sel=null}
+    deck=[];q=null;render();
+  }catch(e){}
+};
+render();
+const CK="matchday-en-code";
+const getCode=()=>{try{return localStorage.getItem(CK)||""}catch(e){return ""}};
+const setCode=c=>{try{c?localStorage.setItem(CK,c):localStorage.removeItem(CK)}catch(e){}};
+const showCode=()=>{const c=getCode();$("#syncOn").hidden=!c;$("#syncOff").hidden=!!c;$("#codeShow").textContent=c};
+const mkCode=()=>{const al="abcdefghjkmnpqrstuvwxyz23456789";const r=new Uint32Array(12);crypto.getRandomValues(r);const t=[...r].map(n=>al[n%al.length]).join("");return t.slice(0,4)+"-"+t.slice(4,8)+"-"+t.slice(8)};
+const pull=async first=>{
+  if(!API||!ref)return;
+  try{
+    if(first)setSync("wait");
+    const r=await fetch(API+"?code="+encodeURIComponent(ref),{cache:"no-store"}).then(r=>r.json());
+    if(!r.ok)throw r;
+    lastGet=Date.now();
+    if(r.data){if(r.data.at!==lastSent){unpack(r.data);lastSig=sig();deck=[];render()}}
+    const was=synced;synced=true;setSync("ok");
+    if(!was&&(!r.data||sig()!==lastSig))push();
+  }catch(e){setSync("err")}
+};
+const connect=c=>{ref=c;synced=false;lastSig="";showCode();pull(true)};
+$("#newCode").addEventListener("click",()=>{if(!API){setSync("none");return}const c=mkCode();setCode(c);connect(c)});
+$("#useCode").addEventListener("click",()=>{const c=$("#codeIn").value.trim().toLowerCase();if(!/^[a-z0-9-]{12,40}$/.test(c)){$("#sync").textContent="合言葉は「xxxx-xxxx-xxxx」の形です。もう一度確かめてください。";return}if(!API){setSync("none");return}setCode(c);$("#codeIn").value="";connect(c)});
+$("#copyCode").addEventListener("click",e=>{const b=e.currentTarget;navigator.clipboard.writeText(getCode()).then(()=>{b.textContent="コピーしました";setTimeout(()=>b.textContent="コピー",1500)}).catch(()=>{})});
+$("#offCode").addEventListener("click",()=>{setCode("");ref=null;synced=false;showCode();setSync("off")});
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&ref&&Date.now()-lastGet>5000)pull(false)});
+showCode();
+loadNews();
+if(getCode()){if(API)connect(getCode());else setSync("none")}
+}
+</script>
+</body>
+</html>
