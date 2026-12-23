@@ -6,13 +6,15 @@ GitHub Actions で毎朝動かす（.github/workflows/daily-news.yml）。手元
   --force   … 今日の記事がもうあっても作り直して置き換える
 
 流れ:
-  1. BBC Sport（サッカー）のRSSから最近の話題を集める
-  2. Gemini に、最近の記事と重ならない話題を1つ選んでもらう
+  1. BBC Sport（プレミアリーグ専用）のRSSから最近1週間の話題を集める
+  2. Gemini に、男子プレミアリーグの話で、最近の記事と重ならないものを選んでもらう
+     （合う話題がなければ、その日は記事を足さない）
   3. その記事ページの本文を読み、Gemini にやさしい英語の記事と表現6つを書いてもらう
   4. アプリ（index.html の toNews）と同じ決まりで確かめ、だめなら書き直してもらう
   5. 日本の日付で news.json の先頭に足す（同じ日付がもうあれば何もしない）
 """
 import datetime as dt
+import email.utils
 import html
 import json
 import os
@@ -26,10 +28,26 @@ import xml.etree.ElementTree as ET
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NEWS = os.path.join(ROOT, 'news.json')
 FEEDS = [
-    ('BBC Sport', 'https://feeds.bbci.co.uk/sport/football/rss.xml'),
+    ('BBC Sport', 'https://feeds.bbci.co.uk/sport/football/premier-league/rss.xml'),
 ]
 UA = 'matchday-english/1.0'
 JST = dt.timezone(dt.timedelta(hours=9))
+MAX_AGE_DAYS = 7
+SCOPE = '''Scope: the MEN'S English Premier League only. The main subject must be a men's Premier League club,
+or a player, manager or match of one (cup and European games of these clubs are fine).
+OUT of scope: women's football (even if the club is Arsenal, Chelsea, Spurs, etc.), the Championship and lower
+divisions, Scottish football, foreign leagues, national teams, and players who have left the Premier League.'''
+
+
+def is_recent(pub):
+    """配信日が最近1週間なら True。日付が読めないものは使わない。"""
+    try:
+        d = email.utils.parsedate_to_datetime(pub)
+        if d.tzinfo is None:
+            d = d.replace(tzinfo=dt.timezone.utc)
+    except (TypeError, ValueError):
+        return False
+    return dt.datetime.now(dt.timezone.utc) - d <= dt.timedelta(days=MAX_AGE_DAYS)
 
 
 def get(url, timeout=30):
@@ -98,6 +116,9 @@ def candidates():
                 continue
             # 試合のライブ中継やビデオは本文が少ないので外す
             if re.search(r'/(live|videos?|av)/', link):
+                continue
+            # 古い記事や、配信に混ざる案内（ずっと前の日付）を外す
+            if not is_recent(it.findtext('pubDate')):
                 continue
             link = link.split('?')[0]
             out.append({'src': name, 'title': title, 'desc': (it.findtext('description') or '').strip(), 'url': link})
@@ -230,6 +251,31 @@ Return JSON only, with this shape:
 }"""
 
 
+def write(c, used_ph, today):
+    """1つの話題で記事を書く。(記事, 理由) を返す。対象外の話題なら (None, [])。"""
+    body = page_text(c['url']) or c['desc']
+    prompt = (RULES + '\n\n' + SCOPE +
+              '\nIf the source text turns out to be OUT of scope, write nothing and return only {"skip": true}.' +
+              '\n\nRecently used phrases: ' + (', '.join(used_ph) or '(none)') +
+              f'\n\nSource ({c["src"]}):\nHeadline: {c["title"]}\nSummary: {c["desc"]}\nText:\n{body}')
+    errs = ['未生成']
+    for attempt in range(3):
+        try:
+            d = gemini(prompt)
+        except Exception as e:  # noqa: BLE001
+            errs = [str(e)]
+            continue
+        if isinstance(d, dict) and d.get('skip') is True:
+            print('[info] 対象外の話題だったので次へ', file=sys.stderr)
+            return None, []
+        art, errs = build(d, today)
+        if not errs:
+            return art, []
+        print(f'[warn] {attempt + 1}回目 やり直し: {errs}', file=sys.stderr)
+        prompt += '\n\nYour previous answer had these problems, fix them all:\n- ' + '\n- '.join(errs)
+    return None, errs
+
+
 def main():
     dry = '--dry-run' in sys.argv
     force = '--force' in sys.argv
@@ -246,39 +292,36 @@ def main():
         print('[error] 新しい話題が見つからない', file=sys.stderr)
         return 1
 
-    # 話題を選ぶ
+    # 話題を選ぶ（良い順に最大3つ）
     listing = '\n'.join(f'{i}. {c["title"]} — {c["desc"]}' for i, c in enumerate(cands))
     past = '\n'.join(f'- {n.get("t")}' for n in recent) or '- (none)'
     pick = gemini(
-        'Choose the ONE football news story below that is best for an everyday-English lesson: '
+        'From the football news stories below, choose up to 3 that are best for an everyday-English lesson, best first: '
         'a clear story with some human interest (a win, a transfer, a manager, an injury comeback, etc.), '
         'not a live blog, quiz or podcast, and not about the same match or person as the recent lessons.\n\n'
+        f'{SCOPE}\nNever choose an out-of-scope story. If no story fits, return an empty list.\n\n'
         f'Recent lessons:\n{past}\n\nStories:\n{listing}\n\n'
-        'Return JSON only: {"i": <number>}', temperature=0.3)
-    i = pick.get('i') if isinstance(pick, dict) else None
-    c = cands[i] if isinstance(i, int) and 0 <= i < len(cands) else cands[0]
-    print(f'[info] 話題: {c["title"]} {c["url"]}', file=sys.stderr)
+        'Return JSON only: {"picks": [<number>, ...]}', temperature=0.3)
+    picks = pick.get('picks') if isinstance(pick, dict) else None
+    if not isinstance(picks, list):
+        print(f'[error] 話題選びの答えが読めない: {pick}', file=sys.stderr)
+        return 1
+    picks = [i for i in picks if type(i) is int and 0 <= i < len(cands)][:3]
 
-    body = page_text(c['url']) or c['desc']
     used_ph = sorted({p.get('en', '') for n in recent for p in n.get('ph', [])})
-    prompt = (RULES + '\n\nRecently used phrases: ' + (', '.join(used_ph) or '(none)') +
-              f'\n\nSource ({c["src"]}):\nHeadline: {c["title"]}\nSummary: {c["desc"]}\nText:\n{body}')
-
-    art, errs = None, ['未生成']
-    for attempt in range(3):
-        try:
-            d = gemini(prompt)
-        except Exception as e:  # noqa: BLE001
-            errs = [str(e)]
-            continue
-        art, errs = build(d, today)
-        if not errs:
+    art, errs = None, []
+    for i in picks:
+        c = cands[i]
+        print(f'[info] 話題: {c["title"]} {c["url"]}', file=sys.stderr)
+        art, errs = write(c, used_ph, today)
+        if art or errs:
             break
-        print(f'[warn] {attempt + 1}回目 やり直し: {errs}', file=sys.stderr)
-        prompt += '\n\nYour previous answer had these problems, fix them all:\n- ' + '\n- '.join(errs)
     if errs:
         print(f'[error] 記事を作れなかった: {errs}', file=sys.stderr)
         return 1
+    if not art:
+        print(f'{today}: 男子プレミアリーグの合う話題がないので、今日は記事を足しません')
+        return 0
 
     art['src'] = {'name': c['src'], 'url': c['url']}
     print(json.dumps(art, ensure_ascii=False, indent=1))
